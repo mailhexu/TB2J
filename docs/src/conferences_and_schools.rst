@@ -9,7 +9,16 @@ discussion. Sessions are planned for the morning in the US and afternoon in
 Europe. Participants from around the world are welcome. The program and
 session times are tentative.
 
-`Register for the school <https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=hDvhYmAZYkWMf3JHKVHaj-4EL_rMTTNOvLKEQmTYvCpURURIMUNPOVo1WTRTWlRXNVEzSU8yMEhKTy4u&lang=en-US>`_
+Registration
+------------
+
+Please register using **one** of the forms below; there is no need to register
+on both. If you cannot access one, please use the other.
+
+* `Register using Microsoft Forms <https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=hDvhYmAZYkWMf3JHKVHaj-4EL_rMTTNOvLKEQmTYvCpURURIMUNPOVo1WTRTWlRXNVEzSU8yMEhKTy4u&lang=en-US>`_
+* `Register using Google Forms <https://docs.google.com/forms/d/e/1FAIpQLScXLqpDIgOzNezpGxwBY_7WW8K2U7mrGkiMuub2wrX9Uj-hfg/viewform?usp=dialog>`_
+
+The QR code on the poster below links to the Microsoft form.
 
 Tentative program
 -----------------
