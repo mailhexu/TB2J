@@ -353,15 +353,15 @@ class ExchangeIO(BaseMagneticStructure):
 
         array_indices = tuple(array_indices)
         if name == "Jiso":
-            self._exchange_values[array_indices + (3,)] = array[value_indices]
+            self._exchange_values[(*array_indices, 3)] = array[value_indices]
         elif name == "Biquad":
-            self._exchange_values[array_indices + (slice(4, 6),)] = array[value_indices]
+            self._exchange_values[(*array_indices, slice(4, 6))] = array[value_indices]
         elif name == "DMI":
-            self._exchange_values[array_indices + (slice(6, 9),)] = array[value_indices]
+            self._exchange_values[(*array_indices, slice(6, 9))] = array[value_indices]
         elif name == "Jani":
-            self._exchange_values[array_indices + (slice(9, None),)] = array[
-                value_indices
-            ].reshape(array.shape[:2] + (9,))
+            self._exchange_values[(*array_indices, slice(9, None))] = array[value_indices].reshape(
+                array.shape[:2] + (9,)
+            )
         else:
             raise ValueError(f"Unrecognized exchange array name: '{name}'.")
 
@@ -403,19 +403,13 @@ class ExchangeIO(BaseMagneticStructure):
             # anisotropic exchange tensor
             tensor += self._exchange_values[:, :, 9:].reshape(shape)
             # DMI
-            pos_indices = ([1, 2, 0], [2, 0, 1])
-            neg_indices = ([2, 0, 1], [1, 2, 0])
-            tensor[:, :, pos_indices[0], pos_indices[1]] += self._exchange_values[
-                :, :, 6:9
-            ]
-            tensor[:, :, neg_indices[0], neg_indices[1]] -= self._exchange_values[
-                :, :, 6:9
-            ]
+            pos_indices = (slice(None), slice(None), [1, 2, 0], [2, 0, 1])
+            neg_indices = (slice(None), slice(None), [2, 0, 1], [1, 2, 0])
+            tensor[pos_indices] += self._exchange_values[:, :, 6:9]
+            tensor[neg_indices] -= self._exchange_values[:, :, 6:9]
         # isotropic exchange
-        diag_indices = ([0, 1, 2], [0, 1, 2])
-        tensor[:, :, diag_indices[0], diag_indices[1]] += self._exchange_values[
-            :, :, 3, None
-        ]
+        diag_indices = (slice(None), slice(None), [0, 1, 2], [0, 1, 2])
+        tensor[diag_indices] += self._exchange_values[:, :, 3, None]
 
         return tensor
 
@@ -452,13 +446,9 @@ class ExchangeIO(BaseMagneticStructure):
         Jexp = exp_summand[:, :, :, None, None] * tensor[:, :, None]
         Jq = np.sum(Jexp, axis=1)
 
-        pairs = np.array(self._pairs)
-        idx = np.where(pairs[:, 0] == pairs[:, 1])
-        Jq[idx] /= 2
-
         return Jq
 
-    def Hq(self, kpoints, anisotropic=True, u=uz):
+    def Hq(self, kpoints, anisotropic=True, u=uz, g=2.0):
         """
         Compute the magnon Hamiltonian in reciprocal space.
 
@@ -481,7 +471,9 @@ class ExchangeIO(BaseMagneticStructure):
             magmoms[:, 2] = self.magmoms[self._index_spin]
         else:
             magmoms = self.magmoms[self._index_spin]
-        magmoms /= np.linalg.norm(magmoms, axis=-1)[:, None]
+
+        magnorms = np.linalg.norm(magmoms, axis=-1)
+        magmoms /= magnorms[:, None]
 
         U, V = get_rotation_arrays(magmoms, u=u)
 
@@ -493,6 +485,12 @@ class ExchangeIO(BaseMagneticStructure):
         B = np.einsum("ix,ijkxy,jy->kij", U, Jq, U)
         A1 = np.einsum("ix,ijkxy,jy->kij", U, Jq, U.conj())
         A2 = np.einsum("ix,ijkxy,jy->kij", U.conj(), Jq, U)
+
+        S = np.sqrt( np.outer(magnorms, magnorms) ) / g
+        A1 /= S
+        A2 /= S
+        B /= S
+        C /= np.diag(S)
 
         return np.block([[A1 - C, B], [B.swapaxes(-1, -2).conj(), A2 - C]])
 
