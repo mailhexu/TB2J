@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## 0.9.23
 - Added `siesta2J.py --input-mode wfsx` for exchange from complete SIESTA
   WFSX states and explicit metadata, without reading H/S matrices or
   diagonalizing an electronic Hamiltonian. See the [SIESTA guide](docs/src/siesta.rst).
@@ -147,8 +149,6 @@
   the kernel's R -> -R closure without duplicates. A warning is
   printed whenever `Rcut` reaches beyond the window (the k mesh is
   then too coarse for that `Rcut`).
-
-Unreleased
 
 ### SIESTA spiral import oracle
 
