@@ -20,6 +20,8 @@
 - Fixed vectorized noncollinear orbital decomposition to honor orbital
   selection and use the same orbital grouping as the non-vectorized path.
 - Fixed Vampire export to normalize each lattice vector by its own length.
+- Installed the documented `qe2J.py` and `abinit_nc_split_soc2J.py` commands.
+  Successful ABINIT NC and GPAW split-SOC console runs exit with status zero.
 
 - Fixed native QE beta-channel ownership for scalar and spinor KB dumps.
   QE concatenates beta rows by species, then atoms within each species;

@@ -141,5 +141,9 @@ def run_abinit_nc_split_soc2J(argv=None):
     return result
 
 
-if __name__ == "__main__":
+def main():
     run_abinit_nc_split_soc2J()
+
+
+if __name__ == "__main__":
+    main()
