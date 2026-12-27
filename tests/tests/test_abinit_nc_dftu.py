@@ -3,13 +3,13 @@
 import numpy as np
 import pytest
 
-netcdf4 = pytest.importorskip("netCDF4")
-
 from TB2J.interfaces.abinit_nc_dftu import (
     NcDftuData,
     embed_dftu_potential,
     read_abinit_dftu_nc,
 )
+
+netcdf4 = pytest.importorskip("netCDF4")
 
 
 def _write_synthetic_dftu_nc(
