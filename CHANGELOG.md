@@ -1,6 +1,24 @@
 # Changelog
 
 ## Unreleased
+- Added `siesta2J.py --input-mode wfsx` for exchange from complete SIESTA
+  WFSX states and explicit metadata, without reading H/S matrices or
+  diagonalizing an electronic Hamiltonian. See the [SIESTA guide](docs/src/siesta.rst).
+- Added `siesta2J.py --sparse_hk` to build H(k) and S(k) directly from sparse
+  SIESTA matrices. Requires HamiltonIO with `SislParser(sparse=...)` and
+  ordinary H/S input; incompatible with split SOC and GPU mode.
+- Added `--eigen_emax` to `wann2J.py`, `siesta2J.py`, and `abacus2J.py`.
+  The ordinary tight-binding Green function drops bands lying entirely
+  above the Fermi level plus this limit (default 5.1 eV). Use
+  `--eigen_emax inf` to disable the upper cutoff. Complete WFSX input
+  retains all supplied states; ABINIT projector cutoffs are separate.
+- CPU exchange now computes real-space Green functions only on
+  magnetic-site orbitals when full-basis diagnostics are off, retaining
+  contributions from every kept eigenstate and preserving WFSX streaming.
+- Fixed vectorized noncollinear orbital decomposition to honor orbital
+  selection and use the same orbital grouping as the non-vectorized path.
+- Fixed Vampire export to normalize each lattice vector by its own length.
+
 - Fixed native QE beta-channel ownership for scalar and spinor KB dumps.
   QE concatenates beta rows by species, then atoms within each species;
   earlier readers assumed atom-major order. Inputs not grouped in increasing
