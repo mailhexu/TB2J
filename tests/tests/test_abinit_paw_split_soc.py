@@ -309,9 +309,9 @@ def test_soc_pauli_roundtrip_hartree_to_ev(tmp_path):
     # would leave the spin slots unswapped and is rejected by the
     # iodine element-level oracle below
     orbital_only = written.transpose(0, 2, 1, 3, 4) * HARTREE_TO_EV
-    assert not np.allclose(
-        soc, orbital_only, atol=1e-12 * HARTREE_TO_EV
-    ), "test fixture lost its complex antisymmetric ud block"
+    assert not np.allclose(soc, orbital_only, atol=1e-12 * HARTREE_TO_EV), (
+        "test fixture lost its complex antisymmetric ud block"
+    )
     # the collinear component is untouched
     delta_meta = data.operator_component_metadata["delta_total"]
     assert delta_meta["units"] == "eV"

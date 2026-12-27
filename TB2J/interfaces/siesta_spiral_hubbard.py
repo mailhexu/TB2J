@@ -335,7 +335,7 @@ def spinor_components_to_rho(d8):
     d8 = np.asarray(d8, dtype=float)
     if d8.shape[-1] != 8:
         raise OccupationMatrixError(
-            f"spinor density blocks need 8 file components, got shape " f"{d8.shape}"
+            f"spinor density blocks need 8 file components, got shape {d8.shape}"
         )
     uu = d8[..., 0] + 1j * d8[..., 4]
     dd = d8[..., 1] + 1j * d8[..., 5]
@@ -693,7 +693,7 @@ def recompute_occupations(dscf_rows, dscf_cols, dscf_comp8, s_proj_pao, prov=Non
     sp = np.asarray(s_proj_pao, dtype=float)
     if sp.ndim != 3 or sp.shape[1] != 5:
         raise OccupationMatrixError(
-            f"projector overlap table must be (nsites, 5, no_s), got " f"{sp.shape}"
+            f"projector overlap table must be (nsites, 5, no_s), got {sp.shape}"
         )
     # complex spinor density per sparse entry, diag3k fix applied
     uu = comp[:, 0] + 1j * comp[:, 4]
@@ -818,7 +818,7 @@ def edftu_oracle(occupations, v_hubbard, v_dc, rho_local=None, prov=None):
         rl = np.asarray(rho_local, dtype=complex)
         if rl.shape != occ.shape:
             raise OccupationMatrixError(
-                f"rho_local shape {rl.shape} does not match occupations " f"{occ.shape}"
+                f"rho_local shape {rl.shape} does not match occupations {occ.shape}"
             )
         if np.max(np.abs(rl - occ)) > 1e-8:
             raise OccupationMatrixError(
@@ -1121,8 +1121,7 @@ class HubbardBundle:
         vd = np.asarray(self.v_dc)
         if occ.shape[1:] != (4, 5, 5):
             raise HubbardBundleError(
-                f"HubbardBundle occupations must be (nsites, 4, 5, 5), "
-                f"got {occ.shape}"
+                f"HubbardBundle occupations must be (nsites, 4, 5, 5), got {occ.shape}"
             )
         if vh.shape != occ.shape or vd.shape != occ.shape:
             raise HubbardBundleError(
@@ -1548,7 +1547,7 @@ def extract_producer_stored_h(hsx_sile, site_indices):
     for ka in sites:
         if not 1 <= ka <= g.na:
             raise DftuProvenanceError(
-                f"site_indices entry {ka} is outside the producer cell " f"(1..{g.na})"
+                f"site_indices entry {ka} is outside the producer cell (1..{g.na})"
             )
         first = int(g.firsto[ka - 1])
         last = int(g.lasto[ka - 1])

@@ -370,9 +370,9 @@ def test():
         for j in js:
             rebuild[iz, j] = 1
     mmat_combined = mmat_zeta @ rebuild
-    assert np.array_equal(
-        mmat_combined, mmat_sum
-    ), "Per-zeta groups don't sum to zeta-summed groups"
+    assert np.array_equal(mmat_combined, mmat_sum), (
+        "Per-zeta groups don't sum to zeta-summed groups"
+    )
     print("All tests passed.")
 
 

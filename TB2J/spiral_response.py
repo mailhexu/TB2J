@@ -380,8 +380,7 @@ def load_response_bundle(
     _require(
         int(getattr(state, "schema_version", 1)) == 2,
         SpiralResponseProvenanceError,
-        f"{path}: schema_version 2 required, got "
-        f"{getattr(state, 'schema_version', 1)}",
+        f"{path}: schema_version 2 required, got {getattr(state, 'schema_version', 1)}",
     )
     meta = json.loads(state.metadata_json)
     missing = [k for k in REQUIRED_PROVENANCE_KEYS if k not in meta]
@@ -418,7 +417,7 @@ def load_response_bundle(
     _require(
         meta["field_role"] in FIELD_ROLES,
         SpiralResponseProvenanceError,
-        f"{path}: field_role {meta['field_role']!r} is not one of " f"{FIELD_ROLES}",
+        f"{path}: field_role {meta['field_role']!r} is not one of {FIELD_ROLES}",
     )
     rotation_policy = meta["field_rotation_policy"]
     rotation_tag = (
@@ -486,7 +485,7 @@ def load_response_bundle(
     _require(
         sorted(set(orbital_to_atom.tolist())) == list(range(natom)),
         SpiralResponseProvenanceError,
-        f"{path}: orbital_to_atom must label atoms 0..{natom - 1} " "without gaps",
+        f"{path}: orbital_to_atom must label atoms 0..{natom - 1} without gaps",
     )
 
     base = _build_planar_provider(state, orbital_to_atom)
@@ -500,8 +499,7 @@ def load_response_bundle(
         _require(
             np.linalg.norm(t - t.conj().T) <= HERMITICITY_TOL,
             SpiralResponseError,
-            f"{path}: {name} is not Hermitian "
-            f"(||T - T^dag||_F > {HERMITICITY_TOL:g})",
+            f"{path}: {name} is not Hermitian (||T - T^dag||_F > {HERMITICITY_TOL:g})",
         )
     response = response_provider(
         base, v_u=state.V_U, constraint_potential=state.constraint_potential
@@ -704,8 +702,7 @@ def parse_matched_q_record(record, bundle):
     _require(
         protocol.get("field_policy") == "co_rotating",
         SpiralResponseFieldSymmetryError,
-        f"matched-q field_policy {protocol.get('field_policy')!r} is not "
-        "'co_rotating'",
+        f"matched-q field_policy {protocol.get('field_policy')!r} is not 'co_rotating'",
     )
     _require(
         abs(float(protocol["nel"]) - bundle.nel) <= ELECTRON_COUNT_TOL,

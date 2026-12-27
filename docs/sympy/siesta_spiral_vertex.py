@@ -496,8 +496,7 @@ assert sp.simplify(
     sp.diff(alloc_t, thA, 2).subs(_at0) - sp.Rational(1, 2) * template2
 ) == sp.zeros(2)
 check(
-    "same-site second vertex on a shared block carries w=1/2 "
-    "(not w^2, not unweighted)",
+    "same-site second vertex on a shared block carries w=1/2 (not w^2, not unweighted)",
     True,
     "symbolic",
 )
@@ -578,7 +577,7 @@ check(
 )
 Brot = H_rot - H_scalar
 assert sp.simplify(Brot - Brot.H) == sp.zeros(4)
-check("B(k) remains Hermitian after the partition rotation " "(symbolic theta)", True)
+check("B(k) remains Hermitian after the partition rotation (symbolic theta)", True)
 
 # inventory: endpoint owners of each entry (vertex 2.0 partition).
 inv = {(e["mu"], e["nu"]): block_owners(e) for e in ENTRIES}
@@ -642,8 +641,7 @@ for e in ENTRIES:
 _Bdiff = sp.powsimp(sp.expand(Bq0 - Bexpect), force=True)
 assert sp.simplify(_Bdiff) == sp.zeros(4)
 check(
-    "q -> 0: B(k) reduces to the collinear vertex Fourier sum "
-    "sum (h.sigma) e^{-i k x}",
+    "q -> 0: B(k) reduces to the collinear vertex Fourier sum sum (h.sigma) e^{-i k x}",
     True,
 )
 

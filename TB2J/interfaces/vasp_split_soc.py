@@ -174,8 +174,7 @@ def _check_consistency(snapshot: PawProjectorSnapshot, dump: CsoDump) -> None:
         npj = site.projector_slice.stop - site.projector_slice.start
         if npj != dump.type_of(ion).lmmax:
             raise ValueError(
-                f"ion {ion}: export nproj={npj} != dump lmmax="
-                f"{dump.type_of(ion).lmmax}"
+                f"ion {ion}: export nproj={npj} != dump lmmax={dump.type_of(ion).lmmax}"
             )
     if dump.provenance is not None:
         # v2+ provenance: the dump must come from the SAME run as the
@@ -864,7 +863,7 @@ def _parse_leg_argument(value: str):
     tag = tag.strip().lower()
     if not sep or tag not in LEG_TAGS:
         raise ValueError(
-            f"leg argument {value!r} must be TAG=RUN_DIR with TAG in " f"{LEG_TAGS}"
+            f"leg argument {value!r} must be TAG=RUN_DIR with TAG in {LEG_TAGS}"
         )
     native, cso = None, None
     if ":" in rest:

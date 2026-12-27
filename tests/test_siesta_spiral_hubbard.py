@@ -112,7 +112,7 @@ def build_story014_fixture():
 
     import sisl
 
-    probe = (DATA / "../../../.tmp/siesta-xc-mft/fe4_dftu_probe" "/occ_dump").resolve()
+    probe = (DATA / "../../../.tmp/siesta-xc-mft/fe4_dftu_probe/occ_dump").resolve()
     shutil.copy(probe / "fe4_occ.dftu_occ", DATA / "fe4_occ.dftu_occ")
     k = BOHR_TO_ANG
     sil = sisl.get_sile(str(probe / "fe4_occ.HSX"))

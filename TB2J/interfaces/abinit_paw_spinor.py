@@ -310,8 +310,7 @@ def parse_pawprt_dij_spinor(
             wanted = "eV"
         if wanted not in by_unit:
             raise ValueError(
-                f"log has no Dij section in unit {wanted!r}; found "
-                f"{sorted(by_unit)}"
+                f"log has no Dij section in unit {wanted!r}; found {sorted(by_unit)}"
             )
         return by_unit[wanted], wanted
 

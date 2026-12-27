@@ -72,9 +72,12 @@ def check_mixed_sources():
     isolated = xi * xj * contributions[xi, xj] + ui * uj * contributions[ui, uj]
     mixed = sp.expand(complete - isolated)
     assert mixed != 0
-    assert sp.expand(
-        mixed - xi * uj * contributions[xi, uj] - ui * xj * contributions[ui, xj]
-    ) == 0
+    assert (
+        sp.expand(
+            mixed - xi * uj * contributions[xi, uj] - ui * xj * contributions[ui, xj]
+        )
+        == 0
+    )
     return mixed
 
 
@@ -95,20 +98,26 @@ def check_row_filter():
     expected = transform * spectral * transform.H
     assert (actual - expected).applyfunc(sp.expand) == sp.zeros(4)
     assert actual[2:, 2:] == spectral[2:, 2:]
-    assert (actual[:2, 2:] - filt * spectral[:2, 2:]).applyfunc(sp.expand) == sp.zeros(2)
-    assert (actual[2:, :2] - spectral[2:, :2] * filt).applyfunc(sp.expand) == sp.zeros(2)
+    assert (actual[:2, 2:] - filt * spectral[:2, 2:]).applyfunc(sp.expand) == sp.zeros(
+        2
+    )
+    assert (actual[2:, :2] - spectral[2:, :2] * filt).applyfunc(sp.expand) == sp.zeros(
+        2
+    )
     # Complex off-diagonal entries discriminate transpose from adjoint/no transpose.
     wrong = (cx * filt).row_join(cu)
     wrong_green = wrong.T * denominator * wrong.conjugate()
     assert (actual - wrong_green).applyfunc(sp.expand) != sp.zeros(4)
     concrete = {a: 2, b: 3, r: 1, s: 1}
-    twice = (cx * (filt.T ** 2)).row_join(cu)
+    twice = (cx * (filt.T**2)).row_join(cu)
     twice_green = twice.T * denominator * twice.conjugate()
     assert (twice_green - actual).subs(concrete).applyfunc(sp.expand) != sp.zeros(4)
     # Neither the native overlaps nor their UU block acquire an atomic filter.
     wrong_u = (cx * filt.T).row_join(cu * filt.T)
     wrong_u_green = wrong_u.T * denominator * wrong_u.conjugate()
-    assert (wrong_u_green[2:, 2:] - actual[2:, 2:]).subs(concrete).applyfunc(sp.expand) != sp.zeros(2)
+    assert (wrong_u_green[2:, 2:] - actual[2:, 2:]).subs(concrete).applyfunc(
+        sp.expand
+    ) != sp.zeros(2)
     c = sp.MatrixSymbol("C_X", 3, 2)
     f = sp.MatrixSymbol("F", 2, 2)
     filtered = sp.MatrixSymbol("C_X_filtered", 3, 2)
@@ -137,7 +146,9 @@ def check_fourier_filter():
     normalized_sum = sp.zeros(3)
     expected_sum = sp.zeros(3)
     raw_sum = sp.zeros(3)
-    for atomic, native, filt, denom, phase in zip(cx, cu, filters, denominators, phases):
+    for atomic, native, filt, denom, phase in zip(
+        cx, cu, filters, denominators, phases
+    ):
         rows = atomic.row_join(native)
         normalized = (atomic * filt.T).row_join(native)
         raw = rows.T * denom * rows.conjugate()
@@ -147,7 +158,9 @@ def check_fourier_filter():
         raw_sum += phase * raw
     assert (normalized_sum - expected_sum).applyfunc(sp.expand) == sp.zeros(3)
     first_filter = sp.diag(filters[0], sp.eye(1))
-    assert (normalized_sum - first_filter * raw_sum * first_filter.H).applyfunc(sp.expand) != sp.zeros(3)
+    assert (normalized_sum - first_filter * raw_sum * first_filter.H).applyfunc(
+        sp.expand
+    ) != sp.zeros(3)
     return sp.ImmutableMatrix(normalized_sum)
 
 

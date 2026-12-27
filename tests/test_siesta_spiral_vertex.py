@@ -153,7 +153,7 @@ def test_unknown_plus_u_identity_is_not_inferred_from_freeform_metadata(producer
 def test_partition_declaration_and_locality(fe3):
     bundle, _ = fe3
     per = bundle.norb // 3
-    sites = {f"Fe{i+1}": list(range(i * per, (i + 1) * per)) for i in range(3)}
+    sites = {f"Fe{i + 1}": list(range(i * per, (i + 1) * per)) for i in range(3)}
     # default: the onsite-delta operator declares only the R=0 same-site
     # blocks of each site; intersite magnetic blocks are excluded
     vertex = extract_magnetic_vertex(bundle, orbitals_by_site=sites)
@@ -217,7 +217,7 @@ def test_partition_declaration_and_locality(fe3):
     # the pre-2.0 unweighted declaration remains refused under the current
     # version tag as well
     old_declaration = (
-        "two-sided same-U conjugation on entries with mu or nu in the " "declared site"
+        "two-sided same-U conjugation on entries with mu or nu in the declared site"
     )
     stale_declaration = vertex.to_dict()
     stale_declaration["certificate"]["partition_declaration"] = old_declaration
@@ -242,7 +242,7 @@ def test_fail_closed_on_bad_ownership(fe3):
 def test_default_onsite_delta_leaves_intersite_blocks_frozen(fe3):
     bundle, _ = fe3
     per = bundle.norb // 3
-    sites = {f"Fe{i+1}": list(range(i * per, (i + 1) * per)) for i in range(3)}
+    sites = {f"Fe{i + 1}": list(range(i * per, (i + 1) * per)) for i in range(3)}
     vertex = extract_magnetic_vertex(bundle, orbitals_by_site=sites)
     for site in sites:
         rotated = rotate_site_blocks(vertex, site, axis=(1.0, 1.0, 1.0), angle=0.9)

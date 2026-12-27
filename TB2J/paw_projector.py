@@ -208,6 +208,7 @@ def validate_full_bz_mesh(kpoints: np.ndarray, weights: np.ndarray) -> None:
             "full-BZ WFK instead of using magnetic IBZ reconstruction"
         )
 
+
 def _validate_spectral_data(
     snapshot: PawProjectorSnapshot,
 ) -> tuple[int, int, int, int]:

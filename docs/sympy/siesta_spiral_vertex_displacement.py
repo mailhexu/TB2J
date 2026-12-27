@@ -296,9 +296,9 @@ def test_numeric_fixture():
     record = record_vertex_derivative(onsite_keys)
     # fixture sanity: at least one onsite key carries NONZERO transverse
     # components (dH3/dH4), so the four-component gate is not vacuous
-    assert any(
-        record[key][2] != 0.0 or record[key][3] != 0.0 for key in onsite_keys
-    ), "fixture has no nonzero dH3/dH4 onsite: the transverse gate is vacuous"
+    assert any(record[key][2] != 0.0 or record[key][3] != 0.0 for key in onsite_keys), (
+        "fixture has no nonzero dH3/dH4 onsite: the transverse gate is vacuous"
+    )
     for key in onsite_keys:
         fd = tuple(
             (v_plus[key][i] - v_minus[key][i]) / (2.0 * STEP_ANG) for i in range(4)

@@ -203,8 +203,7 @@ def check_bloch_symbolic():
         cp_fold *= Hq.charpoly(x).as_expr()
     assert sp.simplify(sp.expand(cp_super - cp_fold)) == 0, "N=4 L=1 mismatch"
     print(
-        "[2b] generalized Bloch theorem, N=4 L=1, symbolic q: "
-        "charpoly equality ... OK"
+        "[2b] generalized Bloch theorem, N=4 L=1, symbolic q: charpoly equality ... OK"
     )
 
     # Case C: N=2, L=2 sublattices, symbolic tau_B, phi_B, three bond classes
@@ -357,9 +356,9 @@ def check_numeric_spectra():
             assert np.allclose(evals_s, evals_s2, atol=1e-9), "E(q) != E(-q)"
             Hlist, _ = folded_numeric(N, L, classes, taus, phis, qval, eps, Bf)
             evals_fold = np.sort(np.concatenate([np.linalg.eigvalsh(H) for H in Hlist]))
-            assert np.allclose(
-                evals_s, evals_fold, atol=1e-9
-            ), f"folded spectrum mismatch seed={seed} q={qval}"
+            assert np.allclose(evals_s, evals_fold, atol=1e-9), (
+                f"folded spectrum mismatch seed={seed} q={qval}"
+            )
             Hq0, _ = folded_numeric(N, L, classes, taus, phis, qval, eps, Bf)
             for H in Hq0:
                 assert np.allclose(H, H.conj().T, atol=1e-12), "Hq not hermitian"
@@ -393,9 +392,9 @@ def check_tbupy_convention():
             [[H0(kval - qval / 2, 0), 0.0], [0.0, H0(kval + qval / 2, 1)]],
             dtype=complex,
         )
-        assert np.allclose(
-            Hlist[n], expect, atol=1e-12
-        ), "up/down shifted-block convention violated"
+        assert np.allclose(Hlist[n], expect, atol=1e-12), (
+            "up/down shifted-block convention violated"
+        )
     print(
         "[5] TBUpy convention: Hq(k) = diag(H0(k-q/2), H0(k+q/2)) "
         "(PHASE_CONVENTION reproduced)  ... OK"
@@ -459,9 +458,9 @@ def check_nonorthogonal_pencil():
         S = 0.5 * (S + S.conj().T)
         evals_f.extend(_pencil_eigs(H, S))
     evals_f = np.sort(np.array(evals_f))
-    assert np.allclose(
-        evals_s, evals_f, atol=1e-9
-    ), "nonorthogonal pencil spectra mismatch"
+    assert np.allclose(evals_s, evals_f, atol=1e-9), (
+        "nonorthogonal pencil spectra mismatch"
+    )
     print(
         "[7] nonorthogonal basis: folded pencil spectra == supercell "
         "pencil spectra  ... OK"

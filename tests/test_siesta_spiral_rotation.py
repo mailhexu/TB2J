@@ -38,7 +38,7 @@ from TB2J.interfaces.siesta_spiral_vertex import (
 
 FIXTURE = Path(__file__).parent / "siesta_spiral_fixtures" / "siesta_spiral_fe3.npz"
 
-SITES = {f"Fe{i+1}": list(range(i * 9, (i + 1) * 9)) for i in range(3)}
+SITES = {f"Fe{i + 1}": list(range(i * 9, (i + 1) * 9)) for i in range(3)}
 
 
 @pytest.fixture(scope="module")

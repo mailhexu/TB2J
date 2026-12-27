@@ -61,7 +61,7 @@ def write_atom_section(cls, myfile):
         )
 
     def number(value):
-        return f"{value:9.4f}" if value is not None else f'{"unavailable":>9s}'
+        return f"{value:9.4f}" if value is not None else f"{'unavailable':>9s}"
 
     for i, symbol in enumerate(symnum):
         charge = None if charges is None else charges[i]
@@ -81,7 +81,7 @@ def write_atom_section(cls, myfile):
     else:
         total_moments = [None] * 3 if spins is None else np.sum(spins, axis=0)
     myfile.write(
-        f'{"Total":<12s} {"":13s} {"":13s} {"":13s} {number(total_charge)} '
+        f"{'Total':<12s} {'':13s} {'':13s} {'':13s} {number(total_charge)} "
         + " ".join(number(moment) for moment in total_moments)
         + "\n"
     )

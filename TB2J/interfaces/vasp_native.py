@@ -93,8 +93,7 @@ def _read_v6_expansion_plan(
         raise ValueError(f"v6 nkpt_bz={nkpt_bz} must be positive")
     if nkpt_bz < nkpt_ibz:
         raise ValueError(
-            f"v6 nkpt_bz ({nkpt_bz}) < nkpt_ibz ({nkpt_ibz}); "
-            f"cannot cover IBZ parents"
+            f"v6 nkpt_bz ({nkpt_bz}) < nkpt_ibz ({nkpt_ibz}); cannot cover IBZ parents"
         )
 
     vkpt_bz = (
@@ -200,7 +199,7 @@ def _validate_v6_expansion_plan(
             A = plan.projector_actions[sigma, K]
             if not np.allclose(A @ A.conj().T, identity, atol=1e-8):
                 raise ValueError(
-                    f"v6 projector action is not unitary (spin={sigma}, " f"kpt={K})"
+                    f"v6 projector action is not unitary (spin={sigma}, kpt={K})"
                 )
 
     # Parent coverage: every declared IBZ parent must appear at least once.

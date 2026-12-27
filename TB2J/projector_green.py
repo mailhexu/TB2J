@@ -578,8 +578,7 @@ class ProjectorGreenData:
             )
         if self.site_nproj is None or self.site_projector_indices is None:
             raise ValueError(
-                "spinor_tangent_vertices requires site_nproj and "
-                "site_projector_indices"
+                "spinor_tangent_vertices requires site_nproj and site_projector_indices"
             )
         if (
             self.spinor_tangent_vertices.ndim != 6
@@ -626,8 +625,7 @@ class ProjectorGreenData:
             raise ValueError("qe_source_frame version must be 1")
         if frame.get("definition") != QE_SOURCE_FRAME_DEFINITION:
             raise ValueError(
-                "unsupported qe_source_frame definition: "
-                f"{frame.get('definition')!r}"
+                f"unsupported qe_source_frame definition: {frame.get('definition')!r}"
             )
 
         try:

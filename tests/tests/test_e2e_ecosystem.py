@@ -55,9 +55,9 @@ def test_abinit_abinao_feo(tmp_path):
     assert nn, f"no Fe-Fe NN shell at ~{_FEO_NN_DIST_A} A found"
     # All NN pairs share the same J; check the mean against the reference.
     mean_j = sum(nn) / len(nn)
-    assert (
-        abs(mean_j - _FEO_NN_J_MEV) < 1e-2
-    ), f"Fe-Fe NN J {mean_j:.4f} meV vs expected {_FEO_NN_J_MEV} meV"
+    assert abs(mean_j - _FEO_NN_J_MEV) < 1e-2, (
+        f"Fe-Fe NN J {mean_j:.4f} meV vs expected {_FEO_NN_J_MEV} meV"
+    )
 
 
 # Mn-Mn exchange in the SrMnO3 spin-phonon k222q222 undisplaced (idisp=0) result,

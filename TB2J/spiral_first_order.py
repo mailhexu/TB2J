@@ -342,7 +342,7 @@ def frozen_band_gradient(
         )
     if f.min() < -_OCCUPANCY_TOL or f.max() > 1.0 + _OCCUPANCY_TOL:
         raise FrozenBandEigenpairError(
-            "occupations must lie in [0, 1], got range " f"[{f.min()!r}, {f.max()!r}]"
+            f"occupations must lie in [0, 1], got range [{f.min()!r}, {f.max()!r}]"
         )
 
     wk = np.asarray(kweights, dtype=float)

@@ -55,9 +55,9 @@ def test_repeated_calls_reuse_prepared_exchange_without_staleness():
     model.Jq = lambda kpoints: (calls.append(1), original(kpoints))[1]
     try:
         np.testing.assert_array_equal(model.Hq(q), first)
-        assert (
-            len(calls) == 1
-        ), f"unchanged reference rebuilt J(q); Jq calls: {len(calls)}"
+        assert len(calls) == 1, (
+            f"unchanged reference rebuilt J(q); Jq calls: {len(calls)}"
+        )
         model.JR[0, 0, 0, 2, 1] += 0.3
         model.Hq(q)
         assert len(calls) == 3, "in-place JR edit must rebuild both J(0) and J(q)"

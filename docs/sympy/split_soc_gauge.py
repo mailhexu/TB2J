@@ -199,9 +199,9 @@ def check_add_soc_tensordot_chain() -> None:
         for theta, phi in ((0.9, 1.3), (np.pi / 2, 0.0), (np.pi / 2, np.pi / 2)):
             c_mat = c_gpaw(theta, phi)
             dev = np.abs(gpaw_chain(c_mat, h_arr) - conj_form(c_mat, h_arr)).max()
-            assert (
-                dev < TOL
-            ), f"chain != C^dag H C ({name}, {theta:.2f},{phi:.2f}): {dev}"
+            assert dev < TOL, (
+                f"chain != C^dag H C ({name}, {theta:.2f},{phi:.2f}): {dev}"
+            )
         print(
             f"  {name}: verbatim chain == C^dag (sigma.L) C at all legs (dev < 1e-15)"
         )

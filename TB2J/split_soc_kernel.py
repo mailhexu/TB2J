@@ -121,7 +121,7 @@ def rotate_spinor_coefficients(coefficients, x):
     if c.ndim == 4:
         return np.einsum("knsp,knm->kmsp", c, x)
     raise ValueError(
-        "coefficients must have shape (1, nkpt, nstate, 2, nproj); got " f"{c.shape}"
+        f"coefficients must have shape (1, nkpt, nstate, 2, nproj); got {c.shape}"
     )
 
 
@@ -304,7 +304,7 @@ def _validated_rpts(Rpts):
     missing = [r for r in keys if tuple(-x for x in r) not in have]
     if missing:
         raise ValueError(
-            "Rpts must include each negative R vector; missing: " f"{missing[0]}"
+            f"Rpts must include each negative R vector; missing: {missing[0]}"
         )
     return arr, keys
 

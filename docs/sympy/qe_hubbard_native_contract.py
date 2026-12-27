@@ -114,16 +114,24 @@ def check_wfcU_action():
     raw_action = wfc_s * potential * wfc_s.H * state
     ortho_action = wfc_ortho * potential * wfc_ortho.H * state
 
-    assert _simplify_matrix(raw_action - wfc_s * (potential * (wfc_s.H * state))) == sp.zeros(3, 1)
-    assert _simplify_matrix(ortho_action - wfc_ortho * (potential * (wfc_ortho.H * state))) == sp.zeros(3, 1)
+    assert _simplify_matrix(
+        raw_action - wfc_s * (potential * (wfc_s.H * state))
+    ) == sp.zeros(3, 1)
+    assert _simplify_matrix(
+        ortho_action - wfc_ortho * (potential * (wfc_ortho.H * state))
+    ) == sp.zeros(3, 1)
     raw_operator = wfc_s * potential * wfc_s.H
     ortho_operator = wfc_ortho * potential * wfc_ortho.H
     wrong_ortho_wfc = wfc_s * root_inverse.T
     assert _simplify_matrix(raw_operator - phi * potential * phi.H) != sp.zeros(3)
     assert _simplify_matrix(raw_operator - wfc_s * potential * wfc_s.T) != sp.zeros(3)
-    assert _simplify_matrix(raw_operator - wfc_s * potential.conjugate() * wfc_s.H) != sp.zeros(3)
+    assert _simplify_matrix(
+        raw_operator - wfc_s * potential.conjugate() * wfc_s.H
+    ) != sp.zeros(3)
     assert _simplify_matrix(raw_operator - ortho_operator) != sp.zeros(3)
-    assert _simplify_matrix(ortho_operator - wrong_ortho_wfc * potential * wrong_ortho_wfc.H) != sp.zeros(3)
+    assert _simplify_matrix(
+        ortho_operator - wrong_ortho_wfc * potential * wrong_ortho_wfc.H
+    ) != sp.zeros(3)
     assert wfc_ortho != wrong_ortho_wfc
     return {
         "wfcu_s_applied_action_probe": sp.expand(raw_action[0]),
@@ -143,14 +151,12 @@ def check_native_spinor_blocks():
     wrong_component_order = sp.zeros(2 * ldim)
     wrong_sources = (0, 2, 3, 1)  # mistaken uu,dd,ud,du reading
 
-    for component, (spin1, spin2) in enumerate(
-        ((0, 0), (0, 1), (1, 0), (1, 1))
-    ):
+    for component, (spin1, spin2) in enumerate(((0, 0), (0, 1), (1, 0), (1, 1))):
         row0 = spin1 * ldim
         col0 = spin2 * ldim
-        wrong_component_order[
-            row0 : row0 + ldim, col0 : col0 + ldim
-        ] = potential_blocks[wrong_sources[component]]
+        wrong_component_order[row0 : row0 + ldim, col0 : col0 + ldim] = (
+            potential_blocks[wrong_sources[component]]
+        )
 
     assert potential == expected
     assert potential == potential.H
@@ -167,15 +173,19 @@ def check_native_spinor_blocks():
     _, _, _, _, wfc_s, wfc_ortho = _projection_fixture()
     wfcU_s = sp.kronecker_product(I2, wfc_s)
     wfcU_ortho = sp.kronecker_product(I2, wfc_ortho)
-    pw_state = sp.Matrix(
-        [1 + sp.I, 2 - sp.I, 3, 1 - 2 * sp.I, 2 + 3 * sp.I, -1 + sp.I]
-    )
+    pw_state = sp.Matrix([1 + sp.I, 2 - sp.I, 3, 1 - 2 * sp.I, 2 + 3 * sp.I, -1 + sp.I])
     action_operator = wfcU_s * potential * wfcU_s.H
     ortho_action_operator = wfcU_ortho * potential * wfcU_ortho.H
     action = action_operator * pw_state
-    assert _simplify_matrix(action - wfcU_s * (potential * (wfcU_s.H * pw_state))) == sp.zeros(6, 1)
-    assert _simplify_matrix(action_operator - wfcU_s * potential.conjugate() * wfcU_s.H) != sp.zeros(6)
-    assert _simplify_matrix(action_operator - wfcU_s * potential * wfcU_s.T) != sp.zeros(6)
+    assert _simplify_matrix(
+        action - wfcU_s * (potential * (wfcU_s.H * pw_state))
+    ) == sp.zeros(6, 1)
+    assert _simplify_matrix(
+        action_operator - wfcU_s * potential.conjugate() * wfcU_s.H
+    ) != sp.zeros(6)
+    assert _simplify_matrix(
+        action_operator - wfcU_s * potential * wfcU_s.T
+    ) != sp.zeros(6)
     assert _simplify_matrix(action_operator - ortho_action_operator) != sp.zeros(6)
 
     return {
@@ -266,8 +276,7 @@ def check_frozen_source_rotation_and_tangent():
         _simplify_matrix((uu - dd) / 2),
     )
     occupation_charge = (
-        occupation.extract([0, 1], [0, 1])
-        + occupation.extract([2, 3], [2, 3])
+        occupation.extract([0, 1], [0, 1]) + occupation.extract([2, 3], [2, 3])
     ) / 2
     assert scalar == (u_eff / 2) * sp.eye(ldim) - u_eff * occupation_charge.T
     assert all(block == block.H for block in (scalar, *magnetic))
@@ -299,10 +308,7 @@ def check_frozen_source_rotation_and_tangent():
         for i in range(3)
     ]
     rotated_potential = sp.kronecker_product(I2, scalar) + sum(
-        (
-            sp.kronecker_product(PAULI[i], rotated_magnetic[i])
-            for i in range(3)
-        ),
+        (sp.kronecker_product(PAULI[i], rotated_magnetic[i]) for i in range(3)),
         sp.zeros(4),
     )
     tangent_blocks = [
@@ -319,12 +325,16 @@ def check_frozen_source_rotation_and_tangent():
     potential_tangent = _differentiate_at_zero(rotated_potential, theta)
     assert rotated_potential.subs(theta, 0) == potential
     assert _simplify_matrix(potential_tangent - expected_tangent) == sp.zeros(4)
-    assert _differentiate_at_zero(sp.kronecker_product(I2, scalar), theta) == sp.zeros(4)
+    assert _differentiate_at_zero(sp.kronecker_product(I2, scalar), theta) == sp.zeros(
+        4
+    )
 
     # The rational tilted axis gives a finite exact SU(2) realization as well
     # as the vector tangent dB/dtheta=(n x t) x B.
     orbital_source = sp.Matrix([[2, 1 + sp.I], [1 - sp.I, 3]])
-    spin_rotation = sp.cos(theta / 2) * I2 - sp.I * sp.sin(theta / 2) * _pauli_vector(axis)
+    spin_rotation = sp.cos(theta / 2) * I2 - sp.I * sp.sin(theta / 2) * _pauli_vector(
+        axis
+    )
     spin_orbital_rotation = sp.kronecker_product(spin_rotation, I2)
     tilted_source = b * sp.kronecker_product(_pauli_vector(reference), orbital_source)
     rotated_tilted_source = (
@@ -386,7 +396,8 @@ def check_fixed_spin_orbital_map_non_covariance():
     source_rotated_first = spin_orbital_rotation * source * spin_orbital_rotation.H
     map_after_source_rotation = fixed_map * source_rotated_first * fixed_map.H
     map_before_output_rotation = (
-        spin_orbital_rotation * (fixed_map * source * fixed_map.H)
+        spin_orbital_rotation
+        * (fixed_map * source * fixed_map.H)
         * spin_orbital_rotation.H
     )
     covariance_defect = _simplify_matrix(
@@ -407,7 +418,9 @@ def check_declared_reference_frame_independence():
     u_scale = sp.symbols("u_scale", real=True)
     original_xc_source = sp.Matrix([0, 0, b])
     total_source = original_xc_source * (1 + u_scale)
-    xc_reference = original_xc_source / sp.sqrt(original_xc_source.dot(original_xc_source))
+    xc_reference = original_xc_source / sp.sqrt(
+        original_xc_source.dot(original_xc_source)
+    )
     cancelled_total = total_source.subs(u_scale, -1)
     assert cancelled_total == sp.zeros(3, 1)
     assert xc_reference.dot(xc_reference) == 1
@@ -441,8 +454,14 @@ CHECKS = (
     ("native_spinor_blocks_and_conjugation", check_native_spinor_blocks),
     ("collinear_main_and_background_embeddings", check_collinear_shell_embedding),
     ("frozen_source_rotation_and_tangent", check_frozen_source_rotation_and_tangent),
-    ("fixed_spin_orbital_non_covariance_control", check_fixed_spin_orbital_map_non_covariance),
-    ("declared_reference_frame_independence", check_declared_reference_frame_independence),
+    (
+        "fixed_spin_orbital_non_covariance_control",
+        check_fixed_spin_orbital_map_non_covariance,
+    ),
+    (
+        "declared_reference_frame_independence",
+        check_declared_reference_frame_independence,
+    ),
 )
 
 

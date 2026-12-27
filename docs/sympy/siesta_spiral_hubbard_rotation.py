@@ -194,7 +194,7 @@ def generic_occupation(size_orb, tag):
         return sp.Matrix(
             size_orb,
             size_orb,
-            lambda i, j: sp.Symbol(f"{tag}{cha}{i+1}{j+1}", complex=True),
+            lambda i, j: sp.Symbol(f"{tag}{cha}{i + 1}{j + 1}", complex=True),
         )
 
     return spinor_matrix(blk("uu"), blk("ud"), blk("du"), blk("dd"))

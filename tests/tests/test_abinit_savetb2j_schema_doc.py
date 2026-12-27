@@ -175,9 +175,9 @@ def assert_minimal_abinit_contract(nc):
         )
         if not hasattr(projectors, name)
     ]
-    assert (
-        not missing_projector_attrs
-    ), f"missing projector attributes: {missing_projector_attrs}"
+    assert not missing_projector_attrs, (
+        f"missing projector attributes: {missing_projector_attrs}"
+    )
     assert projectors.index_base == 0
     assert projectors.operator_basis == "abinit_native_paw_projector"
     components = nc.groups["operators"].groups["operator_components"]

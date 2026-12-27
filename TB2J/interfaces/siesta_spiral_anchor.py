@@ -404,8 +404,7 @@ def _plain_orbital_labels(spinor_labels) -> list:
     labels = list(spinor_labels)
     if len(labels) % 2 != 0:
         raise AnchorError(
-            "spinor basis carries an odd label count; expected up/down "
-            "duplicated pairs"
+            "spinor basis carries an odd label count; expected up/down duplicated pairs"
         )
     plain = []
     for k in range(0, len(labels), 2):
@@ -839,7 +838,7 @@ def _settings_record(
         }
     integration = {
         "new": (
-            "exact occupied-band Hessian on the k mesh (gapped T=0 step " "occupations)"
+            "exact occupied-band Hessian on the k mesh (gapped T=0 step occupations)"
         ),
         "legacy": (
             "LKAG contour integration: CFR imaginary-axis continued-fraction "

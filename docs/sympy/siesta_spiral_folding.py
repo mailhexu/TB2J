@@ -304,8 +304,7 @@ for name, E in (("H", E_H), ("S", E_S)):
     check(
         f"F^H S_{name}_sc F - ⊕ {name}(k) = 0 element-wise",
         numeric_ok,
-        f"{exact}/256 entries proven exact by simplification, "
-        f"max residual {res:.1e}",
+        f"{exact}/256 entries proven exact by simplification, max residual {res:.1e}",
     )
 
 # --------------------------------------------------------------------------
@@ -325,8 +324,7 @@ Hn_C, Sn_C = to_np(H_C), to_np(S_C)
 spec_C = spectrum(Hn_C, Sn_C)
 gap_C = float(np.abs(spec_C - union).max())
 print(
-    f"  hermiticity defect  H_sc {herm_defect(Hn_C):.2e}, "
-    f"S_sc {herm_defect(Sn_C):.2e}"
+    f"  hermiticity defect  H_sc {herm_defect(Hn_C):.2e}, S_sc {herm_defect(Sn_C):.2e}"
 )
 check(
     "supercell Gamma pencils Hermitian (< 1e-12)",

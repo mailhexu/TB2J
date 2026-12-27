@@ -627,7 +627,7 @@ def main():
     zero(sp.trace(density * (ordered_w - symmetric_w)) + gradient[1] / 2)
     assert sp.trace(density * (ordered_w - symmetric_w)) != 0
     print(
-        f"[G1] Nonstationary g_Ay={gradient[1]}, torque=-g_Ay; chart correction={-gradient[1]/2}"
+        f"[G1] Nonstationary g_Ay={gradient[1]}, torque=-g_Ay; chart correction={-gradient[1] / 2}"
     )
 
     # [G2] One-site/two-site hierarchy (review STD-2) on the weighted path.
@@ -769,7 +769,7 @@ def main():
     zero(stat_kappa_a - stat_kappa_b)
     zero(stat_cross + stat_kappa_a)
     print(
-        f"[G2] textured-S: g_sum={sp.simplify(g_ay_t+g_by_t)}, "
+        f"[G2] textured-S: g_sum={sp.simplify(g_ay_t + g_by_t)}, "
         f"kappa_A={kappa_a_t}, K_AB={cross_t}, kappa_B={kappa_b_t}"
     )
 
@@ -945,12 +945,12 @@ def main():
     assert abs(kappa_a_tn + 2 * cross_tn + kappa_b_tn) > 1e-4
     print(
         f"[H] independent extractions: kappa_A={kappa_a_n:.12g}, kappa_B={kappa_b_n:.12g}, "
-        f"K_AB={cross_n:.12g}, sum rule residual={kappa_a_n+2*cross_n+kappa_b_n:.3g}"
+        f"K_AB={cross_n:.12g}, sum rule residual={kappa_a_n + 2 * cross_n + kappa_b_n:.3g}"
     )
     print(
-        f"[H] textured-S numerics: g_sum={g_ay_tn+g_by_tn:.6g}, "
+        f"[H] textured-S numerics: g_sum={g_ay_tn + g_by_tn:.6g}, "
         f"kappa_A={kappa_a_tn:.6g}, kappa_B={kappa_b_tn:.6g}, "
-        f"sum residual={kappa_a_tn+2*cross_tn+kappa_b_tn:.6g}"
+        f"sum residual={kappa_a_tn + 2 * cross_tn + kappa_b_tn:.6g}"
     )
 
     def ay_energy(amplitude):

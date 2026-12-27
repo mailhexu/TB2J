@@ -465,8 +465,7 @@ def collect_soc_leg(
     occ_soc = np.asarray(bzw.occupation_numbers(), dtype=float)
     if eig_soc.shape != (nk, 2 * nb):
         raise ValueError(
-            f"unexpected leg spectrum shape {eig_soc.shape}; expected "
-            f"{(nk, 2 * nb)}"
+            f"unexpected leg spectrum shape {eig_soc.shape}; expected {(nk, 2 * nb)}"
         )
 
     # per-k leg projections (m, i, s) and eigenvectors

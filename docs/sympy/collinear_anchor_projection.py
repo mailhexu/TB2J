@@ -171,9 +171,9 @@ def test_numeric_projection():
             )
     for (a, b), Jref in J.items():
         Jstored = -K[a, b] / (2 * np.dot(u[a], u[b]))
-        assert (
-            abs(Jstored - Jref / 2) < 1e-9
-        ), f"IDENTITY-4 pair {a}{b}: {Jstored} vs stored {Jref / 2}"
+        assert abs(Jstored - Jref / 2) < 1e-9, (
+            f"IDENTITY-4 pair {a}{b}: {Jstored} vs stored {Jref / 2}"
+        )
     print("IDENTITY-4 PASS: finite-difference Hessian projects to ordered-pair J")
 
 

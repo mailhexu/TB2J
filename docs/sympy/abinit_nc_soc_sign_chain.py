@@ -178,9 +178,9 @@ def check_two_branch_contraction() -> None:
     )
     dev = np.abs(out_branch - out_direct).max()
     scale = np.abs(out_direct).max()
-    assert (
-        dev < TOL * scale
-    ), f"two-branch contraction != -i amet0 g: {dev} (scale {scale})"
+    assert dev < TOL * scale, (
+        f"two-branch contraction != -i amet0 g: {dev} (scale {scale})"
+    )
     print(
         f"  amet(1) g + amet(2) (i g) == (-i amet0) g  (dev {dev:.1e}, scale {scale:.1f})"
     )
@@ -379,9 +379,9 @@ def check_toy_g_space_contraction() -> None:
         w_abinit, w_cplx = w["abinit"], w["complex"]
         scale = max(np.abs(w_abinit).max(), np.abs(w_cplx).max())
         dev = np.abs(w_abinit - w_cplx).max()
-        assert (
-            dev < TOL * scale
-        ), f"toy contraction mismatch ({label}): {dev} (scale {scale})"
+        assert dev < TOL * scale, (
+            f"toy contraction mismatch ({label}): {dev} (scale {scale})"
+        )
         herm = np.abs(w_abinit - w_abinit.conj().T).max()
         assert herm < TOL * scale, f"W not Hermitian ({label}): {herm}"
         blocks = w_abinit.reshape(n_g, 2, n_g, 2)
@@ -396,9 +396,9 @@ def check_toy_g_space_contraction() -> None:
         if label != "tau=0":
             for key in ("naive_conj", "wrong_ket_phase", "wrong_abinit_phase"):
                 dev = np.abs(w[key] - w_cplx).max()
-                assert (
-                    dev > 1e-3 * scale
-                ), f"negative control {key} did not trigger ({label}): {dev}"
+                assert dev > 1e-3 * scale, (
+                    f"negative control {key} did not trigger ({label}): {dev}"
+                )
                 print(f"  {label}: negative control {key} fires (dev {dev:.1e})")
 
     # all-atom coverage: the total W_SO is the SUM of per-site separable

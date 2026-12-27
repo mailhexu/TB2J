@@ -276,7 +276,7 @@ def vertex_displacement_derivative(
         gauge=derivatives.gauge,
         units=dict(EXPECTED_DV_UNITS),
         producer_recipe=(
-            "vertex displacement derivative over " f"{derivatives.producer_recipe}"
+            f"vertex displacement derivative over {derivatives.producer_recipe}"
         ),
         step_bohr=derivatives.step_bohr,
         branch=derivatives.branch,

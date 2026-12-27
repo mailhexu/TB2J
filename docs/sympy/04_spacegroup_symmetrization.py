@@ -806,7 +806,7 @@ def section5():
         closed = all(op.map_key(k, SITES_BOND) in F for op in ops for k in F)
         ok(
             f"{cid}a",
-            f"{name}: key set closed under group+reversal " f"(|G| = {len(ops)})",
+            f"{name}: key set closed under group+reversal (|G| = {len(ops)})",
             closed,
         )
         Fbar = project(F, ops, SITES_BOND)
