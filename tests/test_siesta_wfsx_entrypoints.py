@@ -215,6 +215,7 @@ def test_public_metadata_failures_keep_named_categories(tmp_path, invalid):
     "options",
     [
         {"read_H_soc": True},
+        {"sparse_hk": True},
         {"skip": True},
         {"vectorize_energy": True},
         {"e_batch_size": 4},
@@ -238,6 +239,7 @@ def test_operator_refusal_precedes_metadata_or_wavefunction_access(tmp_path, opt
     "option",
     [
         ["--split_soc"],
+        ["--sparse_hk"],
         ["--orth"],
         ["--use_gpu"],
         ["--ibz"],

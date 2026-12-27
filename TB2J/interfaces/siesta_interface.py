@@ -1,4 +1,5 @@
 import hashlib
+import inspect
 import json
 import os
 import sys
@@ -429,6 +430,7 @@ def gen_exchange_siesta(
     read_H_soc=False,
     use_gpu=False,
     skip=False,
+    sparse_hk=False,
     *,
     input_mode="hs",
     wfsx_file=None,
@@ -448,6 +450,11 @@ def gen_exchange_siesta(
         wfsx_file, wfsx_metadata:
             Complete WFSX and explicit metadata mapping or user-authored JSON path.
             WFSX mode returns a measured summary and writes wfsx_run.json.
+        sparse_hk: bool
+            Build H(k) and S(k) directly from the sparse SIESTA matrices instead of
+            the dense real-space arrays H(R), S(R), which saves memory for large
+            cells. Needs a HamiltonIO version with SislParser(sparse=...); not
+            available with WFSX input, read_H_soc, or use_gpu. Default is False.
 
     parameters in **kwargs:
         magnetic_elements: list of str
@@ -482,6 +489,10 @@ def gen_exchange_siesta(
             The description for the calculation. Default is "".
     """
     if input_mode == "wfsx":
+        if sparse_hk:
+            from HamiltonIO.siesta.wfsx import UnsupportedOperatorMode
+
+            raise UnsupportedOperatorMode("sparse_hk requires H/S input, not WFSX.")
         return _run_exchange_siesta_wfsx(
             wfsx_file,
             wfsx_metadata,
@@ -533,9 +544,18 @@ def gen_exchange_siesta(
 
     output_path = exargs.pop("output_path")
 
-    parser = SislParser(
+    parser_kwargs = dict(
         fdf_fname=fdf_fname, ispin=None, read_H_soc=read_H_soc, orth=exargs["orth"]
     )
+    if sparse_hk:
+        if read_H_soc or use_gpu:
+            raise ValueError("sparse_hk cannot be combined with read_H_soc or use_gpu.")
+        if "sparse" not in inspect.signature(SislParser).parameters:
+            raise ImportError(
+                "sparse_hk needs a HamiltonIO version with SislParser(sparse=...)."
+            )
+        parser_kwargs["sparse"] = True
+    parser = SislParser(**parser_kwargs)
     if parser.spin.is_colinear:
         print("Reading Siesta hamiltonian: colinear spin.")
         # tbmodel_up = SislWrapper(fdf_fname=None, sisl_hamiltonian=H, spin=0, geom=geom)

@@ -535,13 +535,17 @@ class TBGreen:
                 for array in arrays:
                     array._mmap.close()
 
-    def _spectral_green(self, rep, energy, contravariant=False):
+    def _spectral_green(self, rep, energy, contravariant=False, indices=None):
         # MathDoc: tb2j/siesta-wfsx-spectral
         with self._spectral_arrays(rep, "C", "E") as (c, energies):
+            if indices is not None and not contravariant:
+                c = c[indices]
             result = eigen_to_G(energies, c, 0, energy)
             if contravariant:
                 inverse_metric = c @ c.conj().T
                 result = inverse_metric @ result @ inverse_metric
+                if indices is not None:
+                    result = result[np.ix_(indices, indices)]
         self.spectral_stats["energy_evaluations"] += 1
         return result
 
@@ -553,7 +557,7 @@ class TBGreen:
             return green.T
         return green
 
-    def _spectral_GR(self, Rpts, energy, Gk_all):
+    def _spectral_GR(self, Rpts, energy, Gk_all, indices=None):
         # MathDoc: tb2j/siesta-wfsx-spectral
         contravariant = os.environ.get("TB2J_SIESTA_GREEN_MODE") == "contravariant"
         if Gk_all is not None:
@@ -570,10 +574,11 @@ class TBGreen:
                         Gk_all[ik] = metric @ Gk_all[ik] @ metric
             return self.compute_GR(Rpts, self.kpts, Gk_all)
         rvecs = np.asarray(Rpts)
-        result = np.zeros((len(rvecs), self.nbasis, self.nbasis), dtype=complex)
-        workspace = np.empty((self.nbasis, self.nbasis), dtype=complex)
+        n = self.nbasis if indices is None else len(indices)
+        result = np.zeros((len(rvecs), n, n), dtype=complex)
+        workspace = np.empty((n, n), dtype=complex)
         for rep, slots in enumerate(self._spectral_slots):
-            green = self._spectral_green(rep, energy, contravariant)
+            green = self._spectral_green(rep, energy, contravariant, indices)
             for ik in slots:
                 matrix = self._spectral_slot_green(green, ik)
                 phases = (
@@ -1022,8 +1027,8 @@ class TBGreen:
         """Real-space Green's function restricted to a subset of the basis.
 
         Returns the same values as ``get_GR(Rpts, energy)[:, indices][:, :, indices]``
-        without building the full ``(nR, nbasis, nbasis)`` array. Only the rows
-        ``indices`` of the eigenvectors enter,
+        without building the full ``(nR, nbasis, nbasis)`` array. For the standard
+        spectral sum, only the rows ``indices`` of the eigenvectors enter,
 
             G_ab(k) = sum_n V_an(k) conj(V_bn(k)) / (energy + efermi - e_n(k)),
 
@@ -1040,6 +1045,13 @@ class TBGreen:
         :rtype: numpy array of shape (len(Rpts), len(indices), len(indices))
         """
         indices = np.asarray(indices, dtype=int)
+        if self._spectral_source is not None:
+            return self._spectral_GR(Rpts, energy, None, indices)
+
+        contravariant = (
+            os.environ.get("TB2J_SIESTA_GREEN_MODE") == "contravariant"
+            and not self.is_orthogonal
+        )
         Rvecs = np.array(Rpts)
         kpts = np.asarray(self.kpts)
         phase = np.exp(self.k2Rfactor * (Rvecs @ kpts.T))
@@ -1047,10 +1059,18 @@ class TBGreen:
 
         nsub = len(indices)
         Gk = np.empty((len(kpts), nsub, nsub), dtype=complex)
-        if hasattr(self, "tbmodel") and hasattr(self.tbmodel, "get_sigma"):
-            # With a self-energy G(k) has no eigenvector form: slice the full G(k).
+        if contravariant or (
+            hasattr(self, "tbmodel") and hasattr(self.tbmodel, "get_sigma")
+        ):
+            block = np.ix_(indices, indices)
             for ik in range(len(kpts)):
-                Gk[ik] = self.get_Gk(ik, energy)[np.ix_(indices, indices)]
+                matrix = self.get_Gk(ik, energy)
+                overlap = self.get_Sk(ik) if contravariant else None
+                if overlap is None:
+                    Gk[ik] = matrix[block]
+                else:
+                    inverse = np.linalg.inv(overlap)
+                    Gk[ik] = inverse[indices] @ matrix @ inverse[:, indices]
         else:
             V = self._get_evecs_rows(indices)
             for ik in range(len(kpts)):
