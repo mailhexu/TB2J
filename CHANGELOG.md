@@ -7,6 +7,8 @@
   sparse SIESTA H(k)/S(k).
 - TBUpy is optional. Only tests that exercise its producer or assembler
   skip when it is absent; the remaining tests run without private access.
+- ABINIT PAW log input uses the optional `abinao` parser; precomputed
+  `delta_ij` input and its tests do not require it.
 - Added `siesta2J.py --input-mode wfsx` for exchange from complete SIESTA
   WFSX states and explicit metadata, without reading H/S matrices or
   diagonalizing an electronic Hamiltonian. See the [SIESTA guide](docs/src/siesta.rst).

@@ -549,6 +549,10 @@ def _write_synthetic_pawprt_log(
 class TestLogPathIntegration:
     """End-to-end through abinao.pawprt_parser → assembly → exchange trace."""
 
+    @pytest.fixture(autouse=True)
+    def require_abinao(self):
+        pytest.importorskip("abinao")
+
     def test_full_pipeline_with_log_path(self, tmp_path: Path):
         projected = _write_synthetic_projected_file(tmp_path)
         log = _write_synthetic_pawprt_log(tmp_path, unit="eV")
