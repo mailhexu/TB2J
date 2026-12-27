@@ -340,12 +340,19 @@ class Exchange(ExchangeParams):
 
     def simplify_orbital_contributions(self, Jorbij, iatom, jatom):
         """
-        sum up the contribution of all the orbitals with same (n,l,m)
+        Contract the orbital-resolved exchange tensor over orbitals sharing the
+        same (n, l, m), i.e. over zeta, and drop orbitals not in ``include_orbs``.
+
+        This applies the reduction matrix built by :func:`map_orbs_matrix`
+        (``self.mmats``): ``Jorbij -> mmat_i.T @ Jorbij @ mmat_j``. The einsum
+        form accepts both a single 2D orbital matrix ``(..., ni, nj)``-with-no-batch
+        and a batched tensor such as the vectorized ``(nR, 4, 4, ni, nj)`` A-orbital
+        tensor, so the same contraction is used by every exchange path.
         """
         if self.backend_name.upper() in ["SIESTA", "ABACUS", "LCAOHAMILTONIAN"]:
             mmat_i = self.mmats[iatom]
             mmat_j = self.mmats[jatom]
-            Jorbij = mmat_i.T @ Jorbij @ mmat_j
+            Jorbij = np.einsum("...ij,ia,jb->...ab", Jorbij, mmat_i, mmat_j)
         return Jorbij
 
     def calculate_all(self):
@@ -386,6 +393,7 @@ class ExchangeNCL(Exchange):
             kpts=self.kpts,
             kweights=self.kweights,
             complete_spectrum=self.complete_spectrum,
+            eigen_emax=self.eigen_emax,
         )
         if self.efermi is None:
             self.efermi = self.G.efermi
@@ -595,7 +603,12 @@ class ExchangeNCL(Exchange):
                 A_orb_tensor = (
                     np.einsum("ruij,rvji->ruvij", X, Y) / np.pi
                 )  # Shape: (nR, 4, 4, ni, nj)
-                # Vectorized sum over orbitals for simplified A values
+                # Contract over zeta and apply orbital selection. This must mirror
+                # the non-vectorized get_A_ijR path, otherwise the orbital-resolved
+                # output is left in the raw basis (every zeta separate, no element
+                # selection) and the scalar A sums over the wrong orbital set.
+                A_orb_tensor = self.simplify_orbital_contributions(A_orb_tensor, mi, mj)
+                # Scalar A is the sum over the reduced (contracted/selected) orbitals
                 A_val_tensor = np.sum(A_orb_tensor, axis=(-2, -1))  # Shape: (nR, 4, 4)
             else:
                 # Compute A_tensor for all R vectors at once
@@ -765,6 +778,25 @@ class ExchangeNCL(Exchange):
         self.rho_dict = rho
         return self.rho_dict
 
+    def _magnetic_orbital_block(self):
+        """Basis indices of all magnetic-atom orbitals and their map into that block.
+
+        Only the blocks of G(R) between orbitals of magnetic atoms enter the
+        exchange tensors, so the Green's function is computed on this block.
+
+        :returns: tuple (indices, orb_indices_map): the sorted basis indices and a
+            dict mapping each of them to its position in the block.
+        """
+        if getattr(self, "_mag_orb_block", None) is None:
+            indices = np.unique(
+                np.concatenate(
+                    [np.asarray(self.iorb(i), dtype=int) for i in self.ind_mag_atoms]
+                )
+            )
+            orb_indices_map = {int(g): i for i, g in enumerate(indices)}
+            self._mag_orb_block = (indices, orb_indices_map)
+        return self._mag_orb_block
+
     def get_quantities_per_e(self, e):
         # Gk_all = self.G.get_Gk_all(e)
         # mae = self.get_mae_kspace(Gk_all)
@@ -772,23 +804,26 @@ class ExchangeNCL(Exchange):
         # TODO: get the MAE from Gk_all
         # short_Rlist now contains actual R vectors
 
-        # Note: Using Gk_all=None to rely on iterative accumulation in get_GR
-        # to save memory (Optimization 1)
-        GR = self.G.get_GR(self.short_Rlist, energy=e, Gk_all=None)
-
-        # Save diagonal elements of Green's function for charge and magnetic moment calculation
-        # Only if debug option is enabled
         if self.debug_options.get("compute_charge_moments", False):
+            # The charge and moment diagnostics need the full G(R).
+            GR = self.G.get_GR(self.short_Rlist, energy=e, Gk_all=None)
             self.save_greens_function_diagonals(GR, e)
+            orb_indices_map = None
+        else:
+            # G(R) only on the magnetic-atom orbitals: exact, all eigenstates kept.
+            indices, orb_indices_map = self._magnetic_orbital_block()
+            GR = self.G.get_GR_block(self.short_Rlist, e, indices)
 
-        # TODO: define the quantities for one energy.
         # Use vectorized method for better performance
         try:
-            #
-            AijR, AijR_orb = self.get_all_A_vectorized(GR)
-            # AijR, AijR_orb = self.get_all_A(GR)
-        except Exception as e:
-            print(f"Vectorized method failed: {e}, falling back to original method")
+            AijR, AijR_orb = self.get_all_A_vectorized(
+                GR, orb_indices_map=orb_indices_map
+            )
+        except Exception as err:
+            print(f"Vectorized method failed: {err}, falling back to original method")
+            if orb_indices_map is not None:
+                # get_all_A indexes the full basis.
+                GR = self.G.get_GR(self.short_Rlist, energy=e, Gk_all=None)
             AijR, AijR_orb = self.get_all_A(GR)
         return dict(AijR=AijR, AijR_orb=AijR_orb, mae=mae)
 
