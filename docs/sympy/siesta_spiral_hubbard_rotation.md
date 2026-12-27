@@ -97,6 +97,8 @@ orbital-diagonal ones.
 Data: `tests/data/fe4_occ.dftu_occ` (instrumented producer dump) and
 `tests/data/fe4_dftu_story014.npz` (U = 0.2205 Ry, J = 0.05145 Ry,
 F0 = U, F2 = 14 J / 1.625, F4 = 0.625 F2).
+Public CI runs sections A–D using `--symbolic-only`. Run the same script
+without that flag and with both local Fe4 inputs to verify section E.
 
 Ground-truth texture (reproduced by the script):
 

@@ -1,6 +1,7 @@
 """Assertion authority for story 015: +U Hubbard rotation contract.
 
 Run in mydev: python docs/sympy/siesta_spiral_hubbard_rotation.py
+Use --symbolic-only to run [A]–[D] without the local Fe4 inputs for [E].
 Paired derivation, conventions and limits: same-name .md file.
 Symbolic sections import no production code.  The numeric section [E]
 imports ONLY the story-014 certified module (vee tensor, FLL assembly,
@@ -71,6 +72,7 @@ Nonzero exit on any failed check (AssertionError; the __main__ block
 prints FAIL and exits 1).
 """
 
+import argparse
 import hashlib
 import sys
 from pathlib import Path
@@ -838,7 +840,7 @@ def test_numeric_contract():
     print("   E PASS: covariance, traces, moments, frozen dc all within gates")
 
 
-def main():
+def main(*, symbolic_only=False):
     print(
         f"SymPy {sp.__version__}; NumPy {np.__version__};"
         " +U Hubbard rotation contract (story 015, ADR-007), exact algebra"
@@ -847,11 +849,12 @@ def main():
     test_kernel_covariance()
     dc = test_dc_frozen()
     test_assembled_operator()
-    test_numeric_contract()
+    if not symbolic_only:
+        test_numeric_contract()
     for path in (Path(__file__), Path(__file__).with_suffix(".md")):
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         print(f"sha256 {path.name}: {digest}")
-    print("ALL ASSERTIONS GREEN")
+    print("SYMBOLIC ASSERTIONS GREEN" if symbolic_only else "ALL ASSERTIONS GREEN")
     return {
         "u_s": sp.simplify(rotation["u_s"]),
         "rotation_map": rotation["rotation_map"],
@@ -863,8 +866,11 @@ def main():
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Verify Hubbard rotation.")
+    parser.add_argument("--symbolic-only", action="store_true", help="Run A–D only.")
+    args = parser.parse_args()
     try:
-        main()
+        main(symbolic_only=args.symbolic_only)
     except AssertionError as error:
         print(f"FAIL: {error}")
         sys.exit(1)

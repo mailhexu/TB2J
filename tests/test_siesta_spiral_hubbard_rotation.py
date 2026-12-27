@@ -281,9 +281,12 @@ def test_mathdoc_marker_on_contract_function():
     assert "# MathDoc: tb2j/siesta-spiral-hubbard-rotation" in source
 
 
-def test_derivation_authority_runs_green():
-    """The derivation-first authority (docs/sympy) passes end to end."""
+@pytest.mark.parametrize("symbolic_only", [True, False], ids=["symbolic", "with-fe4"])
+def test_derivation_authority_runs_green(symbolic_only):
+    """Run the exact algebra in public CI and the numeric gate with Fe4 inputs."""
     pytest.importorskip("sympy")
+    if not symbolic_only and not (NPZ.is_file() and GT_OCC.is_file()):
+        pytest.skip("local producer-derived Fe4 inputs absent")
     import subprocess
     import sys
 
@@ -291,8 +294,10 @@ def test_derivation_authority_runs_green():
     script = repo / "docs" / "sympy" / "siesta_spiral_hubbard_rotation.py"
     if not script.exists():  # pragma: no cover
         pytest.skip("derivation script not present")
-    proc = subprocess.run(
-        [sys.executable, str(script)], capture_output=True, text=True, timeout=600
-    )
+    cmd = [sys.executable, str(script)]
+    if symbolic_only:
+        cmd.append("--symbolic-only")
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
     assert proc.returncode == 0, proc.stdout + proc.stderr
-    assert "ALL ASSERTIONS GREEN" in proc.stdout
+    expected = "SYMBOLIC ASSERTIONS GREEN" if symbolic_only else "ALL ASSERTIONS GREEN"
+    assert expected in proc.stdout
