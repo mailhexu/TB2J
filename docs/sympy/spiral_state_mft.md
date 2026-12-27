@@ -61,9 +61,10 @@ $$
  \oint f(z)\operatorname{Tr}[V_1G_q(z)V_1G_q(z)]\,dz.
 $$
 
-On three random six-site rings, both local transverse channels agree
-with frozen-occupation finite differences to relative error
-$4.24\times10^{-6}$ or better.
+On three random six-site rings, both local transverse channels agree with
+frozen-occupation finite differences within the $5\times10^{-6}$ relative
+tolerance. The stencil uses a $3\times10^{-4}$ rad step to reduce cancellation
+in the band-energy differences without exceeding that tolerance.
 
 ## Heisenberg mapping and signs
 

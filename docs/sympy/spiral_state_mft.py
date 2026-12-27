@@ -128,7 +128,7 @@ def check_numeric_spiral_curvature():
             f0 = 1.0 / (1.0 + np.exp((w0 - mu0) / 0.05))
 
             # ---- (A) FD curvature of the frozen-occupation band sum ---
-            d = 1e-4
+            d = 3e-4  # Balance eigensolver cancellation against stencil truncation.
 
             def E_mft(dv, bv):
                 H = build_perturbed_ring(N, classes, eps, Bf, angles, dv, bv)
