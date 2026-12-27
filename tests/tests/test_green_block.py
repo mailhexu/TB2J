@@ -91,6 +91,24 @@ def test_get_GR_block_changes_with_indices():
         )
 
 
+def test_get_GR_block_preserves_nonorthogonal_metric(monkeypatch):
+    monkeypatch.setenv("TB2J_SIESTA_GREEN_MODE", "contravariant")
+    G = _make_green()
+    G.is_orthogonal = False
+    metric_eigenvalues = np.linspace(0.7, 1.3, G.nbasis)
+    G.S = (G.evecs * metric_eigenvalues) @ G.evecs.conj().swapaxes(-1, -2)
+    G.evecs /= np.sqrt(metric_eigenvalues)
+    indices = np.array([1, 4, 8])
+    for e in _ENERGIES:
+        full = G.get_GR(_RLIST, energy=e)
+        np.testing.assert_allclose(
+            G.get_GR_block(_RLIST, e, indices),
+            full[:, indices][:, :, indices],
+            rtol=1e-12,
+            atol=1e-14,
+        )
+
+
 def test_get_GR_block_self_energy_branch():
     """With a self-energy the block is sliced from the full G(k); same result."""
     G = _make_green(seed=2)

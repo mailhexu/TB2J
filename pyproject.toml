@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "TB2J"
-version = "0.9.19"
+version = "0.9.23"
 description = "TB2J: First principle to Heisenberg exchange J using tight-binding Green function method"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -34,9 +34,10 @@ dependencies = [
     "tqdm",
     "pathos",
     "packaging>=20.0",
-    "HamiltonIO>=0.3.8",
+    "HamiltonIO>=0.3.9",
     "pre-commit",
     "sympair>=0.1.4",
+    "spglib>=2.5",
     "supercellmap",
     "tomli>=2.0.0",
     "tomli-w>=1.0.0",
@@ -49,7 +50,8 @@ dependencies = [
 siesta = ["sisl>=0.9.0", "netcdf4"]
 lawaf = ["lawaf>=0.2.3"]
 pypao = ["pypao>=0.1.0"]
-all = ["sisl>=0.9.0", "netcdf4", "lawaf>=0.2.3"]
+magnon = ["netcdf4", "streamlit"]
+all = ["sisl>=0.9.0", "netcdf4", "lawaf>=0.2.3", "streamlit"]
 
 [project.urls]
 Homepage = "https://github.com/mailhexu/TB2J"
@@ -61,6 +63,7 @@ Issues = "https://github.com/mailhexu/TB2J/issues"
 "wann2J.py" = "TB2J.scripts.wann2J:run_wann2J"
 "siesta2J.py" = "TB2J.scripts.siesta2J:run_siesta2J"
 "abacus2J.py" = "TB2J.scripts.abacus2J:run_abacus2J"
+"tb2j-siesta-spiral" = "TB2J.scripts.siesta_spiral:main"
 "TB2J_rotate.py" = "TB2J.scripts.TB2J_rotate:main"
 "TB2J_rotateDM.py" = "TB2J.scripts.TB2J_rotateDM:main"
 "TB2J_merge.py" = "TB2J.scripts.TB2J_merge:main"
@@ -70,10 +73,20 @@ Issues = "https://github.com/mailhexu/TB2J/issues"
 "TB2J_symmetrize.py" = "TB2J.symmetrize_J:symmetrize_J_cli"
 "lawaf2J.py" = "TB2J.interfaces.lawaf_interface:lawaf2J_cli"
 "TB2J_edit.py" = "TB2J.scripts.TB2J_edit:main"
+"TB2J_shell" = "TB2J.scripts.TB2J_shell:main"
 "TB2J_edit" = "TB2J.scripts.TB2J_edit:main"
 "TB2J_plot_exchange.py" = "TB2J.scripts.TB2J_plot_exchange:main"
 "dmft2J.py" = "TB2J.scripts.dmft2J:run_dmft2J"
+"tbupy2J.py" = "TB2J.scripts.tbupy2J:main"
+"gpaw_projector2J.py" = "TB2J.scripts.gpaw_projector2J:run_gpaw_projector2J"
+"gpaw_split_soc2J.py" = "TB2J.scripts.gpaw_split_soc2J:main"
+"vasp_projector2J.py" = "TB2J.scripts.vasp_projector2J:run_vasp_projector2J"
+"abinit2J.py" = "TB2J.scripts.abinit2J:run_abinit2J"
+"abinit_nc_split_soc2J.py" = "TB2J.scripts.abinit_nc_split_soc2J:main"
+"qe2J.py" = "TB2J.scripts.qe2J:run_qe2J"
 "sprkkr2magnon.py" = "TB2J.scripts.sprkkr2magnon:main"
+"vasp_native2J.py" = "TB2J.scripts.vasp_native2J:run_vasp_native2J"
+"vasp_split_soc2J.py" = "TB2J.scripts.vasp_split_soc2J:run_vasp_split_soc2J"
 
 
 [tool.setuptools]

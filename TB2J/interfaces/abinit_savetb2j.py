@@ -25,6 +25,9 @@ from TB2J.projector_green import (
 
 ABINIT_SAVETB2J_SCHEMA_NAME = "abinit.savetb2j.projector"
 ABINIT_SAVETB2J_SCHEMA_VERSION = "1.0"
+ABINIT_SAVETB2J_SCHEMA_VERSIONS = ("1.0", "1.1")
+ABINIT_PAULI_SPIN_TREATMENT = "pauli_2x2"
+ABINIT_SOC_PAULI_UNITS = "Hartree"
 ABINIT_OPERATOR_BASIS = "abinit_native_paw_projector"
 ABINIT_COEFFICIENT_SOURCE = "abinit.cprj"
 ABINIT_SPIN_CHANNEL_ORDER = "up,down"
@@ -42,6 +45,35 @@ ABINIT_NC_SPHERICAL_COEFFICIENT_SOURCE = "abinit.nc_spherical_window"
 HARTREE_TO_EV = 27.211386245988
 ABINIT_NC_PAO_DEFAULT_OPERATOR_COMPONENT = "spectral_spin_split"
 ABINIT_NC_PAO_ACTIVE_SHELL_OPERATOR_COMPONENT = "spectral_spin_split_active_shell"
+
+
+_NC_SCHEMA_NAMES = {
+    ABINIT_NC_PAO_SCHEMA_NAME,
+    ABINIT_NC_PAO_HS_SCHEMA_NAME,
+    ABINIT_NC_SPHERICAL_SCHEMA_NAME,
+}
+
+
+def abinit_netcdf_kind(filename):
+    """Classify an ABINIT NetCDF export as the PAW or NC-PAO backend.
+
+    Returns ``"paw_savetb2j"`` for the PAW ``abinit.savetb2j.projector``
+    schema and ``"nc_pao"`` for the norm-conserving PAO / spherical-window
+    schemas. Raises ``ValueError`` for anything else.
+    """
+    import netCDF4 as nc
+
+    with nc.Dataset(filename, "r") as dataset:
+        schema = str(getattr(dataset, "schema_name", "")).strip()
+    if schema == ABINIT_SAVETB2J_SCHEMA_NAME:
+        return "paw_savetb2j"
+    if schema in _NC_SCHEMA_NAMES:
+        return "nc_pao"
+    raise ValueError(
+        f"Unrecognized ABINIT NetCDF schema_name {schema!r}; expected "
+        f"{ABINIT_SAVETB2J_SCHEMA_NAME!r} (PAW savetb2j) or one of "
+        f"{sorted(_NC_SCHEMA_NAMES)} (NC PAO)"
+    )
 
 
 def _attr_text(variable, name):
@@ -111,8 +143,8 @@ def compute_nc_pao_projected_charges_moments(data):
             rho = np.einsum(
                 "b,bp,bq->pq",
                 data.occupations[spin, ikpt],
-                coeff.conj(),
                 coeff,
+                coeff.conj(),
                 optimize="optimal",
             )
             dual_density = np.linalg.inv(data.overlap_k[ikpt]) @ rho
@@ -183,8 +215,8 @@ def compute_nc_pao_shell_populations(data):
             rho = np.einsum(
                 "b,bp,bq->pq",
                 data.occupations[spin, ikpt],
-                coeff.conj(),
                 coeff,
+                coeff.conj(),
                 optimize="optimal",
             )
             dual_density = np.linalg.inv(data.overlap_k[ikpt]) @ rho
@@ -576,7 +608,7 @@ def _root_metadata(nc):
 
     if metadata["schema_name"] != ABINIT_SAVETB2J_SCHEMA_NAME:
         raise ValueError("unsupported ABINIT savetb2j schema_name")
-    if metadata["schema_version"] != ABINIT_SAVETB2J_SCHEMA_VERSION:
+    if metadata["schema_version"] not in ABINIT_SAVETB2J_SCHEMA_VERSIONS:
         raise ValueError("unsupported ABINIT savetb2j schema_version")
     if metadata["source_code"] != "abinit":
         raise ValueError("ABINIT savetb2j source_code must be 'abinit'")
@@ -631,6 +663,84 @@ def _projector_metadata(projectors):
     )
 
 
+def _variable_attr(variable, name, default=None):
+    """Read a NetCDF attribute without colliding with Variable methods."""
+    if name in variable.ncattrs():
+        return variable.getncattr(name)
+    return default
+
+
+def _pauli_component_provenance(variable, metadata):
+    """Validate the schema-1.1 soc_pauli provenance attributes (ADR-5)."""
+    name = variable.name
+    if metadata["units"] != ABINIT_SOC_PAULI_UNITS:
+        raise ValueError(
+            f"ABINIT savetb2j {name} units must be Hartree "
+            f"(pauli_2x2 export convention), got {metadata['units']!r}"
+        )
+    if metadata["completeness"] != "complete":
+        raise ValueError(
+            f"ABINIT savetb2j component {name} (pauli_2x2) requires "
+            f"completeness='complete', got {metadata['completeness']!r}"
+        )
+    soc_strength = str(_variable_attr(variable, "soc_strength", "")).strip()
+    if soc_strength != "1.0":
+        raise ValueError(
+            f"ABINIT savetb2j component {name} must export the unit-strength "
+            f"SOC operator (soc_strength='1.0'), got {soc_strength!r}"
+        )
+    spinaxis = str(_variable_attr(variable, "spinaxis", "")).strip()
+    try:
+        axis = tuple(float(v) for v in spinaxis.split())
+    except ValueError:
+        axis = None
+    if axis != (0.0, 0.0, 1.0):
+        raise ValueError(
+            f"ABINIT savetb2j component {name} must be exported in the "
+            f"lattice frame with spinaxis='0 0 1', got {spinaxis!r}"
+        )
+    zora_class = str(_variable_attr(variable, "zora_term_class", "")).strip()
+    if not zora_class:
+        raise ValueError(
+            f"ABINIT savetb2j component {name} is missing the required "
+            "'zora_term_class' provenance attribute"
+        )
+    if zora_class != "soc_only":
+        raise ValueError(
+            f"ABINIT savetb2j component {name} must contain the SOC term "
+            f"only (zora_term_class='soc_only'), got {zora_class!r}; "
+            "spin-dipole/Fermi-contact terms are not spnorbscl-scaled"
+        )
+    for attr, expected in (
+        ("quantization", "lattice_frame"),
+        ("covers", "all_atoms"),
+        ("reference", "strength_zero_frozen_density"),
+    ):
+        value = str(_variable_attr(variable, attr, "")).strip()
+        if value != expected:
+            raise ValueError(
+                f"ABINIT savetb2j component {name} provenance attribute "
+                f"{attr!r} must be {expected!r}, got {value!r}"
+            )
+    if not str(_variable_attr(variable, "pauli_component_order", "")).strip():
+        raise ValueError(
+            f"ABINIT savetb2j component {name} is missing the required "
+            "'pauli_component_order' provenance attribute"
+        )
+    for attr in (
+        "soc_strength",
+        "spinaxis",
+        "zora_term_class",
+        "quantization",
+        "covers",
+        "reference",
+        "pauli_component_order",
+    ):
+        if (value := _variable_attr(variable, attr)) is not None:
+            metadata[attr] = value
+    return metadata
+
+
 def _component_metadata(variable):
     metadata = {}
     for name in ("source", "units", "operator_basis", "spin_treatment", "completeness"):
@@ -648,6 +758,8 @@ def _component_metadata(variable):
         raise ValueError(
             f"ABINIT savetb2j component {variable.name} operator_basis mismatch"
         )
+    if metadata["spin_treatment"] == ABINIT_PAULI_SPIN_TREATMENT:
+        return _pauli_component_provenance(variable, metadata)
     if metadata["units"] != "eV":
         raise ValueError(f"ABINIT savetb2j component {variable.name} units must be eV")
     if metadata["spin_treatment"] not in {
@@ -674,7 +786,52 @@ def _component_metadata(variable):
     return metadata
 
 
-def _operator_data(operators):
+def _validate_pauli_soc_blocks(values, name):
+    """Validate the dense Pauli structure of an exported soc_pauli component.
+
+    The ABINIT packer (m_paw_savetb2j_soc/paw_savetb2j_soc_pack) writes the
+    dense Hermitian block with the L·S packing relations
+    ``dd = -uu`` and ``du = -conjg(ud)``; the generic Hermitian unpacker
+    relations must NOT be accepted for the spin-offdiagonal components.
+    """
+    values = np.asarray(values, dtype=complex)
+    if values.ndim != 5 or values.shape[3:] != (2, 2):
+        raise ValueError(
+            f"ABINIT savetb2j component {name} must have shape "
+            f"(nsite, nproj_site_max, nproj_site_max, nspinor, nspinor) with "
+            f"nspinor=2, got shape {values.shape}"
+        )
+    if not np.all(np.isfinite(values)):
+        raise ValueError(f"ABINIT savetb2j component {name} has non-finite values")
+    scale = max(1.0, float(np.abs(values).max(initial=0.0)))
+    tol = 1.0e-8 * scale
+    for site in range(values.shape[0]):
+        block = values[site]
+        dense = block.transpose(2, 0, 3, 1).reshape(2 * block.shape[0], -1)
+        hermiticity = float(np.max(np.abs(dense - dense.conj().T), initial=0.0))
+        if hermiticity > tol:
+            raise ValueError(
+                f"ABINIT savetb2j component {name} site {site} is not "
+                f"Hermitian (max deviation {hermiticity:.3e}); the soc_pauli "
+                "blocks violate the ABINIT packing convention"
+            )
+        uu, dd = block[..., 0, 0], block[..., 1, 1]
+        ud, du = block[..., 0, 1], block[..., 1, 0]
+        if float(np.max(np.abs(dd + uu), initial=0.0)) > tol:
+            raise ValueError(
+                f"ABINIT savetb2j component {name} site {site} violates the "
+                "ABINIT soc_pauli packing convention (dd = -uu is required)"
+            )
+        if float(np.max(np.abs(du + np.conj(ud)), initial=0.0)) > tol:
+            raise ValueError(
+                f"ABINIT savetb2j component {name} site {site} violates the "
+                "ABINIT soc_pauli packing convention (du = -conjg(ud) is "
+                "required; the generic Hermitian unpacker must not be used "
+                "for the spin-offdiagonal components)"
+            )
+
+
+def _operator_data(operators, root_metadata=None):
     hij = hij_definition = hij_units = hij_source = hij_projection = None
     operator_basis = ABINIT_OPERATOR_BASIS
     if "hij" in operators.variables:
@@ -696,10 +853,56 @@ def _operator_data(operators):
 
     operator_components = {}
     operator_component_metadata = {}
+    schema_version = (root_metadata or {}).get("schema_version") or (
+        root_metadata or {}
+    ).get("abinit_schema_version")
+    units = (root_metadata or {}).get("units") or {}
     for name, variable in components_group.variables.items():
         values = _decode_complex_var(components_group, name, "operator_components")
         metadata = _component_metadata(variable)
-        if metadata["spin_treatment"] not in {"spin_difference", "up_minus_down"}:
+        if metadata["spin_treatment"] == ABINIT_PAULI_SPIN_TREATMENT:
+            if schema_version == "1.0":
+                raise ValueError(
+                    f"ABINIT savetb2j component {name} (pauli_2x2) requires "
+                    "schema_version 1.1; found schema_version 1.0"
+                )
+            stored_units = units.get(name)
+            if stored_units is not None and stored_units != ABINIT_SOC_PAULI_UNITS:
+                raise ValueError(
+                    f"ABINIT savetb2j units_json entry for {name} must be "
+                    f"{ABINIT_SOC_PAULI_UNITS!r}, got {stored_units!r}"
+                )
+            _validate_pauli_soc_blocks(values, name)
+            # ABINIT packed-pair orientation: the stored value for the pair
+            # (i<=j) of Pauli component (s,t) is the composite transpose of
+            # the operator matrix element, stored D = (xi L.S)^T in the
+            # combined (projector, spin) index -- machine-exact on the
+            # iodine 5p export (.tmp/research2/soc-pauli-orientation-verdict.md).
+            # With the cprj convention cp = <p|psi>, the band-space operator
+            # is W_nm = c_n^dag D.T c_m, so the loader normalizes the
+            # component to the operator orientation O[p,q,s,t] =
+            # D[q,p,t,s] = <p_p s|W_SO|p_q t> by transposing BOTH the
+            # projector and the spin index pairs (no conjugation; for the
+            # Hermitian stored block the full transpose equals the
+            # elementwise conjugate, which is why spectra and Hermiticity
+            # checks are transpose-blind and the orientation is pinned by
+            # the complex off-diagonal element oracle in the test suite).
+            values = np.ascontiguousarray(values.transpose(0, 2, 1, 4, 3))
+            values = values * HARTREE_TO_EV
+            metadata = {
+                **metadata,
+                "units": "eV",
+                "source_units": ABINIT_SOC_PAULI_UNITS,
+                "orientation": "operator",
+                "source_orientation": (
+                    "abinit_packed_pair (stored(i<=j) = <p_j|W_SO|p_i>)"
+                ),
+                "band_space_contraction": (
+                    "W_nm(k) = sum_a sum_pq conj(c_np) O_pq c_mq with "
+                    "c = cprj <p|psi> and O the normalized component"
+                ),
+            }
+        elif metadata["spin_treatment"] not in {"spin_difference", "up_minus_down"}:
             raise ValueError(
                 "ABINIT savetb2j v1 loader only normalizes spin_difference components"
             )
@@ -853,9 +1056,10 @@ def _load_abinit_nc_pao_hs_v2(nc):
         occupations = _array_in_dimension_order(
             nc.variables["occupations"], ("nsppol", "nkpt_ibz", "nband")
         )
+    # abinao stores <psi|phi>; ProjectorGreen uses <phi|psi> like GPAW.
     coefficients = _decode_split_complex_var_ordered(
         nc, "coefficients_ibz", "NC PAO H/S", ("nsppol", "nkpt_ibz", "nband", "nproj")
-    )
+    ).conj()
     overlap_k = _decode_split_complex_var_ordered(
         nc, "overlap_ibz", "NC PAO H/S", ("nkpt_ibz", "nproj", "nproj")
     )
@@ -874,7 +1078,7 @@ def _load_abinit_nc_pao_hs_v2(nc):
         weights = np.ones(kpoints.shape[0], dtype=float) / kpoints.shape[0]
         coefficients = _decode_split_complex_var_ordered(
             nc, "coefficients_bz", "NC PAO H/S", ("nsppol", "nkpt_bz", "nband", "nproj")
-        )
+        ).conj()
         overlap_k = _decode_split_complex_var_ordered(
             nc, "overlap_bz", "NC PAO H/S", ("nkpt_bz", "nproj", "nproj")
         )
@@ -1288,7 +1492,10 @@ def _validate_loaded_data(data):
                 data.site_projector_indices.shape[1],
                 data.site_projector_indices.shape[1],
             )
-            if value.shape != expected_shape:
+            metadata = (data.operator_component_metadata or {}).get(name, {})
+            if metadata.get("spin_treatment") == ABINIT_PAULI_SPIN_TREATMENT:
+                expected_shape = expected_shape + (2, 2)
+            if value.shape != tuple(expected_shape):
                 raise ValueError(f"ABINIT savetb2j component {name} has invalid shape")
     return data
 
@@ -1315,7 +1522,7 @@ def load_abinit_savetb2j(filename):
             channel_interpretation,
             projector_operator_basis,
         ) = _projector_metadata(projectors)
-        operator_data = _operator_data(operators)
+        operator_data = _operator_data(operators, metadata)
         if operator_data["operator_basis"] != projector_operator_basis:
             raise ValueError("ABINIT savetb2j operator_basis metadata mismatch")
 
@@ -1374,8 +1581,8 @@ load_abinit_savetb2j_projector = load_abinit_savetb2j
 def gen_exchange_abinit_projector(
     filename,
     output_path="TB2J_results_abinit",
-    Rmax=None,
-    Rcut=None,
+    Rcut=10.0,
+    Rpts=None,
     nz=30,
     smearing_eV=0.05,
     magnetic_elements=None,
@@ -1394,7 +1601,8 @@ def gen_exchange_abinit_projector(
         sites = [int(site) for site in index_magnetic_atoms]
     if sites is None:
         sites = list(range(len(data.site_nproj)))
-    Rpts = _R_grid_for_cutoff(data, sites, Rcut, Rmax)
+    if Rpts is None:
+        Rpts = _R_grid_for_cutoff(data, sites, Rcut)
     local_operators = component_local_operators(
         data, operator_component, sites, "ABINIT savetb2j"
     )
@@ -1461,8 +1669,8 @@ def gen_exchange_abinit_projector(
 def gen_exchange_abinit_nc_pao(
     filename,
     output_path="TB2J_results_abinit_nc_pao",
-    Rmax=None,
-    Rcut=None,
+    Rcut=10.0,
+    Rpts=None,
     nz=30,
     smearing_eV=0.05,
     magnetic_elements=None,
@@ -1475,9 +1683,28 @@ def gen_exchange_abinit_nc_pao(
     emax_relative_to_fermi_eV=None,
     n_empty=None,
     report_path=None,
+    overlap_mode=None,
+    overlap_rcond=None,
+    dftu_file=None,
 ):
     """Generate projector exchange output from an ABINIT NC PAO savetb2j file."""
     data = load_abinit_nc_pao_savetb2j(filename)
+    if dftu_file is not None:
+        from TB2J.interfaces.abinit_nc_dftu import (
+            embed_dftu_potential,
+            read_abinit_dftu_nc,
+        )
+
+        dftu = read_abinit_dftu_nc(dftu_file)
+        delta_u = embed_dftu_potential(dftu, data.projector_l, data.site_nproj)
+        data.operator_components["delta_U"] = delta_u
+        data.operator_component_metadata["delta_U"] = {
+            "source": "abinit_nc_dftu_file",
+            "units": "eV",
+            "operator_basis": "abinit_nc_pao",
+            "spin_treatment": "spin_difference",
+            "completeness": "complete",
+        }
     if data.metadata.get("kpoint_set") != "full_bz":
         raise ValueError(
             "ABINIT NC PAO exchange requires full-BZ spectral coefficients; "
@@ -1502,7 +1729,8 @@ def gen_exchange_abinit_nc_pao(
             emax_relative_to_fermi_eV=emax_relative_to_fermi_eV,
             n_empty=n_empty,
         )
-    Rpts = _R_grid_for_cutoff(data, sites, Rcut, Rmax)
+    if Rpts is None:
+        Rpts = _R_grid_for_cutoff(data, sites, Rcut)
     if (
         operator_component == ABINIT_NC_PAO_DEFAULT_OPERATOR_COMPONENT
         and not data.has_operator_component(operator_component)
@@ -1537,7 +1765,9 @@ def gen_exchange_abinit_nc_pao(
         output_population_mode = "none"
     elif population_mode == "green":
         density = projector_charge_moments_from_green(
-            ProjectorGreen(data),
+            ProjectorGreen(
+                data, overlap_mode=overlap_mode, overlap_rcond=overlap_rcond
+            ),
             _population_contour(data, nz, smearing_eV),
             sites=sites,
         )
@@ -1570,6 +1800,8 @@ def gen_exchange_abinit_nc_pao(
         spinat=spinat,
         Rcut=Rcut,
         local_operators=local_operators,
+        overlap_mode=overlap_mode,
+        overlap_rcond=overlap_rcond,
     )
     if report_path is not None:
         if shell_records is None:

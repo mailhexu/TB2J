@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+from importlib import import_module
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +12,13 @@ from ase.units import Ha, kB
 
 from TB2J.io_exchange import SpinIO
 from TB2J.mycfr import CFR
+from TB2J.paw_projector import (
+    PawOperatorComponent,
+    PawOperatorComponents,
+    PawProjectorChannel,
+    PawProjectorSnapshot,
+    PawSiteLayout,
+)
 from TB2J.projector_green import (
     ProjectorGreen,
     ProjectorGreenData,
@@ -167,10 +176,116 @@ def _make_ibz2bz_maps(calc):
     return IBZ2BZMaps.from_calculator(calc)
 
 
-def _map_projections_in_bz(wfs, bz_index, spin, ibz2bz):
-    from gpaw.wannier90 import get_projections_in_bz
+def _projection_mapper():
+    """Return GPAW's full-BZ PAW-projection mapper across supported layouts."""
+    for module_name in ("gpaw.wannier.wannier90", "gpaw.wannier90"):
+        try:
+            return import_module(module_name).get_projections_in_bz
+        except ModuleNotFoundError as error:
+            if error.name != module_name:
+                raise
+    raise ModuleNotFoundError(
+        "GPAW does not provide a full-BZ PAW-projection mapper; "
+        "install a GPAW build with its Wannier projection support"
+    )
 
-    return get_projections_in_bz(wfs, bz_index, spin, ibz2bz, bcomm=None)
+
+def _map_projections_in_bz(wfs, bz_index, spin, ibz2bz):
+    return _projection_mapper()(wfs, bz_index, spin, ibz2bz, bcomm=None)
+
+
+def _collect_hubbard_metadata(calc):
+    """Return normalized per-site GPAW PAW+U setup metadata."""
+    records = []
+    for atom, setup in enumerate(calc.wfs.setups):
+        hubbard_u = getattr(setup, "hubbard_u", None)
+        if hubbard_u is None:
+            continue
+        l_values = list(hubbard_u.l)
+        u_values = list(hubbard_u.U)
+        scales = list(hubbard_u.scale)
+        if not (len(l_values) == len(u_values) == len(scales)):
+            raise ValueError(
+                f"inconsistent Hubbard metadata for GPAW atom {atom}: "
+                "l, U, and scale must have equal lengths"
+            )
+        records.append(
+            {
+                "atom_index": atom,
+                "l": [int(l) for l in l_values],
+                "U_eV": [float(u) * Ha for u in u_values],
+                "scale": [bool(scale) for scale in scales],
+            }
+        )
+    return records
+
+
+def _unpack_gpaw_density(density):
+    from gpaw.utilities import unpack_density
+
+    return unpack_density(density)
+
+
+def _validate_gpaw_hubbard_prerequisites(calc, hubbard_metadata):
+    """Fail before XC collection when a PAW+U prerequisite is absent."""
+    if calc.wfs.nspins != 2:
+        raise ValueError(
+            "GPAW PAW+U exchange requires exactly two collinear spin channels"
+        )
+    density_blocks = getattr(getattr(calc, "density", None), "D_asp", None)
+    if density_blocks is None:
+        raise ValueError("GPAW PAW+U exchange requires converged PAW density D_asp")
+    for record in hubbard_metadata:
+        atom = int(record["atom_index"])
+        try:
+            density_blocks[atom]
+        except (KeyError, IndexError, TypeError) as error:
+            raise ValueError(
+                "GPAW PAW+U exchange requires converged PAW density "
+                f"for correlated atom {atom}"
+            ) from error
+        if not callable(getattr(calc.wfs.setups[atom].hubbard_u, "calculate", None)):
+            raise ValueError(
+                "GPAW PAW+U exchange requires a Hubbard evaluator "
+                f"for correlated atom {atom}"
+            )
+
+
+def _build_gpaw_total_delta(calc, delta_xc, site_nproj, hubbard_metadata):
+    """Build a covariant PAW XC-plus-Hubbard spin splitting once per site."""
+    _validate_gpaw_hubbard_prerequisites(calc, hubbard_metadata)
+    density_blocks = calc.density.D_asp
+
+    total = np.array(delta_xc, dtype=complex, copy=True)
+    for record in hubbard_metadata:
+        atom = int(record["atom_index"])
+        try:
+            packed_density = density_blocks[atom]
+        except (KeyError, IndexError, TypeError) as error:
+            raise ValueError(
+                "GPAW PAW+U exchange requires converged PAW density "
+                f"for correlated atom {atom}"
+            ) from error
+        hubbard_u = getattr(calc.wfs.setups[atom], "hubbard_u", None)
+        calculate = getattr(hubbard_u, "calculate", None)
+        if not callable(calculate):
+            raise ValueError(
+                "GPAW PAW+U exchange requires a Hubbard evaluator "
+                f"for correlated atom {atom}"
+            )
+        _, dHU_sii = calculate(
+            calc.wfs.setups[atom], _unpack_gpaw_density(packed_density)
+        )
+        nproj = int(site_nproj[atom])
+        dHU_sii = np.asarray(dHU_sii)
+        if dHU_sii.shape != (2, nproj, nproj):
+            raise ValueError(
+                "GPAW Hubbard evaluator returned incompatible PAW matrix "
+                f"shape {dHU_sii.shape} for correlated atom {atom}; "
+                f"expected {(2, nproj, nproj)}"
+            )
+        total[atom, :nproj, :nproj] += (dHU_sii[0] - dHU_sii[1]) * Ha
+    return total
 
 
 def _collect_hij(calc, site_nproj):
@@ -221,7 +336,7 @@ def _collect_delta_xc_paw_xc(calc, site_nproj):
     return delta_xc
 
 
-def gpaw_calc_to_projector_green_data(calc, atoms=None, metadata=None):
+def _legacy_gpaw_calc_to_projector_green_data(calc, atoms=None, metadata=None):
     """Convert a converged GPAW PAW calculation to ProjectorGreenData."""
     if atoms is None:
         atoms = calc.get_atoms()
@@ -229,6 +344,11 @@ def gpaw_calc_to_projector_green_data(calc, atoms=None, metadata=None):
         calc
     )
     nspin = calc.wfs.nspins
+    if nspin != 2:
+        raise ValueError(
+            "GPAW PAW exchange requires a supported collinear two-spin calculation; "
+            "noncollinear/SOC or spinless states are not accepted"
+        )
     fermi_levels = _collect_fermi_levels(calc)
     fermi_spin = None
     if fermi_levels.shape[0] == nspin and nspin > 1:
@@ -240,9 +360,22 @@ def gpaw_calc_to_projector_green_data(calc, atoms=None, metadata=None):
         )
     efermi = float(np.mean(fermi_levels))
     projector_metadata = _setup_projector_metadata(calc.wfs.setups)
+    hubbard_metadata = _collect_hubbard_metadata(calc)
+    if hubbard_metadata:
+        _validate_gpaw_hubbard_prerequisites(calc, hubbard_metadata)
     hij = _collect_hij(calc, projector_metadata["site_nproj"])
     delta_xc = _collect_delta_xc_paw_xc(calc, projector_metadata["site_nproj"])
-    operator_components = {"delta_xc": delta_xc} if calc.wfs.nspins == 2 else None
+    delta_total = (
+        _build_gpaw_total_delta(
+            calc,
+            delta_xc,
+            projector_metadata["site_nproj"],
+            hubbard_metadata,
+        )
+        if hubbard_metadata
+        else None
+    )
+    operator_components = {"delta_xc": delta_xc} if nspin == 2 else None
     operator_component_metadata = (
         {
             "delta_xc": {
@@ -255,9 +388,28 @@ def gpaw_calc_to_projector_green_data(calc, atoms=None, metadata=None):
                 "operator_basis": "paw_partial_wave_channel",
             }
         }
-        if calc.wfs.nspins == 2
+        if nspin == 2
         else None
     )
+    if delta_total is not None:
+        operator_components["delta_total"] = delta_total
+        operator_component_metadata["delta_total"] = {
+            "units": "eV",
+            "definition": (
+                "explicit PAW XC spin difference plus GPAW Hubbard "
+                "derivative spin difference"
+            ),
+            "source": (
+                "GPAW hamiltonian.xc.calculate_paw_correction + "
+                "setup.hubbard_u.calculate"
+            ),
+            "operator_basis": "paw_partial_wave_channel",
+            "hubbard_included": "true",
+            "hubbard_evaluation_count": str(len(hubbard_metadata)),
+            "hubbard_evaluation_count_per_site": "1",
+            "completeness": "complete",
+            "exchange_ready": "true",
+        }
     metadata = {} if metadata is None else dict(metadata)
     metadata.update(
         {
@@ -279,6 +431,8 @@ def gpaw_calc_to_projector_green_data(calc, atoms=None, metadata=None):
             "magnetic_moments": calc.get_magnetic_moments().tolist(),
         }
     )
+    if hubbard_metadata:
+        metadata["gpaw_hubbard"] = hubbard_metadata
     return ProjectorGreenData(
         kpoints=kpoints,
         weights=weights,
@@ -317,6 +471,130 @@ def gpaw_calc_to_projector_green_data(calc, atoms=None, metadata=None):
     )
 
 
+def gpaw_calc_to_paw_snapshot(calc, atoms=None, metadata=None) -> PawProjectorSnapshot:
+    """Collect GPAW PAW exchange state in the shared immutable snapshot form."""
+    data = _legacy_gpaw_calc_to_projector_green_data(
+        calc, atoms=atoms, metadata=metadata
+    )
+    layout = []
+    for site, nproj in enumerate(data.site_nproj):
+        indices = data.site_projector_indices[site, :nproj]
+        channels = tuple(
+            PawProjectorChannel(
+                l=int(data.projector_l[index]),
+                m=int(data.projector_m[index]),
+                radial=int(data.projector_radial[index]),
+                label=(
+                    f"l{int(data.projector_l[index])}"
+                    f"m{int(data.projector_m[index])}"
+                    f"r{int(data.projector_radial[index])}"
+                ),
+            )
+            for index in indices
+        )
+        setup = calc.wfs.setups[site]
+        setup_identity = repr(
+            (getattr(setup, "symbol", ""), getattr(setup, "l_j", ()), channels)
+        ).encode()
+        layout.append(
+            PawSiteLayout(
+                source_site=site,
+                species=str(getattr(setup, "symbol", data.atomic_numbers[site])),
+                atomic_number=int(data.atomic_numbers[site]),
+                projector_slice=slice(int(indices[0]), int(indices[-1]) + 1),
+                channels=channels,
+                setup_hash=hashlib.sha256(setup_identity).hexdigest(),
+            )
+        )
+    xc = np.asarray(data.operator_components["delta_xc"], dtype=complex) / Ha
+    components = [
+        PawOperatorComponent(
+            name="xc",
+            values=xc,
+            units="Hartree",
+            basis_id="native_paw_projector_hamiltonian",
+            definition=data.operator_component_metadata["delta_xc"]["definition"],
+            source=data.operator_component_metadata["delta_xc"]["source"],
+        )
+    ]
+    selected_names = ("xc",)
+    if "delta_total" in data.operator_components:
+        total = np.asarray(data.operator_components["delta_total"], dtype=complex) / Ha
+        components.append(
+            PawOperatorComponent(
+                name="hubbard",
+                values=total - xc,
+                units="Hartree",
+                basis_id="native_paw_projector_hamiltonian",
+                definition="GPAW evaluated Hubbard derivative spin difference",
+                source="GPAW setup.hubbard_u.calculate",
+            )
+        )
+        selected_names = ("xc", "hubbard")
+    provenance = dict(data.metadata)
+    provenance.update(
+        {
+            "source_code": "gpaw",
+            "source_version": str(getattr(calc, "version", "unknown") or "unknown"),
+            "functional": str(
+                getattr(
+                    getattr(getattr(calc, "hamiltonian", None), "xc", None),
+                    "name",
+                    "unknown",
+                )
+            ),
+            "setup_hashes": [site.setup_hash for site in layout],
+            "u_eV": float(
+                sum(
+                    sum(record["U_eV"]) for record in provenance.get("gpaw_hubbard", [])
+                )
+            ),
+            "j_eV": 0.0,
+            "correlated_shells": [
+                f"{record['atom_index']}:{record['l']}"
+                for record in provenance.get("gpaw_hubbard", [])
+            ],
+        }
+    )
+    provenance["operator_component_metadata"] = data.operator_component_metadata
+    return PawProjectorSnapshot(
+        kpoints=data.kpoints,
+        weights=data.weights,
+        eigenvalues=data.eigenvalues,
+        occupations=data.occupations,
+        coefficients=data.coefficients,
+        efermi=data.efermi,
+        cell=data.cell,
+        overlap_metric=data.overlap_metric,
+        hij=data.hij,
+        hij_definition=data.hij_definition,
+        hij_units=data.hij_units,
+        hij_source=data.hij_source,
+        efermi_spin=data.efermi_spin,
+        population_metric=data.population_metric,
+        positions=data.positions,
+        atomic_numbers=data.atomic_numbers,
+        site_layout=tuple(layout),
+        operators=PawOperatorComponents(
+            components=tuple(components),
+            policy="compose",
+            selected_names=selected_names,
+        ),
+        kpoint_mode="full_bz",
+        selected_source_sites=tuple(range(len(layout))),
+        provenance=provenance,
+    )
+
+
+def gpaw_calc_to_projector_green_data(calc, atoms=None, metadata=None):
+    """Build GPAW projector Green data through the shared PAW snapshot seam."""
+    from TB2J.paw_projector import build_projector_green_data
+
+    return build_projector_green_data(
+        gpaw_calc_to_paw_snapshot(calc, atoms=atoms, metadata=metadata)
+    )
+
+
 def save_gpaw_projector_netcdf(calc, filename, atoms=None, metadata=None):
     """Save a converged GPAW calculation as TB2J projector Green NetCDF."""
     data = gpaw_calc_to_projector_green_data(calc, atoms=atoms, metadata=metadata)
@@ -336,31 +614,93 @@ def _R_grid(nmax=1):
     )
 
 
-def _R_grid_for_cutoff(data, sites, Rcut=None, Rmax=None):
-    if Rmax is None:
-        if Rcut is None:
-            Rmax = 1
-        else:
-            cell_lengths = np.linalg.norm(np.asarray(data.cell, dtype=float), axis=1)
-            positions = np.asarray(data.positions, dtype=float)
-            max_pair = 0.0
-            for i in sites:
-                for j in sites:
-                    max_pair = max(
-                        max_pair, float(np.linalg.norm(positions[j] - positions[i]))
-                    )
-            Rmax = int(np.ceil((float(Rcut) + max_pair) / np.min(cell_lengths)))
-    Rpts = _R_grid(nmax=Rmax)
-    if Rcut is None:
-        return Rpts
+def _infer_kmesh(kpoints, decimals=6):
+    """Infer the regular k-mesh divisions from fractional k-points.
 
+    The Bloch-sum Green function built from these k-points is exactly
+    periodic in the k-mesh supercell, so this mesh defines the largest
+    meaningful R window (the same convention as ``kmesh_to_R`` in the
+    Wannier path).  The gcd spacing of the projected fractional
+    coordinates is invariant under IBZ reduction, so an IBZ list infers
+    the same mesh as the full BZ.
+    """
+    kpts = np.asarray(kpoints, dtype=float)
+    if kpts.ndim != 2 or kpts.shape[1] != 3:
+        raise ValueError("kpoints must have shape (nkpt, 3)")
+    mesh = []
+    for d in range(3):
+        vals = np.sort(np.mod(np.round(kpts[:, d], decimals), 1.0))
+        vals = np.mod(vals + 0.5, 1.0) - 0.5
+        vals = np.sort(vals)
+        keep = np.concatenate(([True], np.diff(vals) > 10.0**-decimals))
+        vals = vals[keep]
+        if len(vals) <= 1:
+            mesh.append(1)
+            continue
+        spacing = np.diff(np.concatenate((vals, vals[:1] + 1.0)))
+        s = float(np.min(spacing))
+        n = int(round(1.0 / s))
+        if n < 1 or abs(n * s - 1.0) > 1.0e-4:
+            raise ValueError(
+                "k-points are not a regular mesh along axis %d "
+                "(spacing %.6g); cannot bound the R list by the "
+                "k-mesh supercell" % (d, s)
+            )
+        mesh.append(n)
+    return tuple(mesh)
+
+
+def _R_grid_for_cutoff(data, sites, Rcut):
+    """Build the lattice-vector grid needed to cover all pairs within Rcut.
+
+    The R list is bounded by the k-mesh supercell: G(R) from the Bloch
+    sum is exactly periodic under supercell translations, so cells
+    beyond it are aliases of cells inside it and listing both would
+    double-count those pairs.  Rcut only selects which pairs inside the
+    supercell window are kept; if Rcut reaches beyond the window, a
+    warning is emitted because distinct physical neighbours then fold
+    onto single table entries (the k mesh is too coarse for this Rcut).
+    """
+    cell = np.asarray(data.cell, dtype=float)
+    cell_lengths = np.linalg.norm(cell, axis=1)
+    positions = np.asarray(data.positions, dtype=float)
+    max_pair = 0.0
+    for i in sites:
+        for j in sites:
+            max_pair = max(max_pair, float(np.linalg.norm(positions[j] - positions[i])))
+
+    kmesh = _infer_kmesh(data.kpoints)
+    reach = (float(Rcut) + max_pair) / cell_lengths
+    # symmetric, alias-free fundamental window per axis: for even n the
+    # +-n/2 classes are congruent modulo the supercell (G(n/2)=G(-n/2)
+    # exactly), so keeping either would duplicate those pair rows while
+    # dropping the other breaks the kernel's R -> -R closure; both are
+    # excluded instead.  Odd n loses nothing.
+    windows = [
+        [0] if n <= 1 else list(range(-(n // 2) + (1 - n % 2), n // 2 + n % 2))
+        for n in kmesh
+    ]
+    folded = any(reach[d] > max(abs(x) for x in windows[d]) for d in range(3))
+    if folded:
+        print(
+            "WARNING: Rcut (%.3f A) exceeds the k-mesh supercell %dx%dx%d; "
+            "R vectors are truncated to the supercell and distinct "
+            "neighbours beyond it alias onto single entries. Use a denser "
+            "k mesh for a trustworthy exchange table at this Rcut."
+            % (float(Rcut), *kmesh)
+        )
+
+    Rpts = np.array(
+        [(i, j, k) for i in windows[0] for j in windows[1] for k in windows[2]],
+        dtype=int,
+    )
     selected = set()
     for R in Rpts:
         for sign in (1, -1):
             Rs = sign * R
             for i in sites:
                 for j in sites:
-                    vector = Rs @ data.cell + data.positions[j] - data.positions[i]
+                    vector = Rs @ cell + positions[j] - positions[i]
                     if float(np.linalg.norm(vector)) < float(Rcut):
                         selected.add(tuple(int(x) for x in R))
                         selected.add(tuple(int(-x) for x in R))
@@ -507,10 +847,18 @@ def component_local_operators(data, component_name, sites, source_label="project
             f"{source_label} operator component is not exchange-ready: "
             f"{component_name} completeness={completeness!r}"
         )
-    return {
+    blocks = {
         int(site): data.get_operator_component(component_name, site=site)
         for site in sites
     }
+    if any(block.ndim != 2 for block in blocks.values()):
+        raise ValueError(
+            f"{source_label} operator component {component_name} is a "
+            "spinor (pauli_2x2) operator; it enters the split-SOC "
+            "propagator, not the collinear exchange vertex (use the "
+            "split-SOC leg builder)"
+        )
+    return blocks
 
 
 def compute_projector_exchange_jdict(
@@ -521,6 +869,8 @@ def compute_projector_exchange_jdict(
     sites=None,
     local_operators=None,
     operator_component=None,
+    overlap_mode=None,
+    overlap_rcond=None,
 ):
     """Compute TB2J-style isotropic exchange dictionary from projector trace."""
     if Rpts is None:
@@ -533,8 +883,10 @@ def compute_projector_exchange_jdict(
         local_operators = component_local_operators(
             data, operator_component, sites, "projector exchange"
         )
+    green = ProjectorGreen(data, overlap_mode=overlap_mode, overlap_rcond=overlap_rcond)
+    if local_operators is None:
+        local_operators = {int(site): green.get_local_operator(site) for site in sites}
     site_to_spin = {site: ispin for ispin, site in enumerate(sites)}
-    green = ProjectorGreen(data)
     contour = CFR(nz=nz, T=smearing_eV / kB)
     values = {
         (tuple(int(x) for x in R), i, j): [] for R in Rpts for i in sites for j in sites
@@ -554,10 +906,22 @@ def compute_projector_exchange_jdict(
             values[key].append(trace["trace"][key])
 
     exchange_Jdict = {}
+    sign_cache = {}
     for (R, i, j), vals in values.items():
         integrated = contour.integrate_values(np.asarray(vals))
-        exchange_Jdict[(R, site_to_spin[i], site_to_spin[j])] = float(
-            np.imag(integrated)
+        if i not in sign_cache:
+            tr_i = (
+                float(np.real(np.trace(local_operators[i]))) if local_operators else 0.0
+            )
+            sign_cache[i] = 1.0 if tr_i >= 0 else -1.0
+        if j not in sign_cache:
+            tr_j = (
+                float(np.real(np.trace(local_operators[j]))) if local_operators else 0.0
+            )
+            sign_cache[j] = 1.0 if tr_j >= 0 else -1.0
+        sign = sign_cache[i] * sign_cache[j]
+        exchange_Jdict[(R, site_to_spin[i], site_to_spin[j])] = (
+            float(np.imag(integrated)) / sign
         )
     return exchange_Jdict
 
@@ -577,6 +941,8 @@ def write_projector_exchange_out(
     Rcut=None,
     local_operators=None,
     operator_component=None,
+    overlap_mode=None,
+    overlap_rcond=None,
 ):
     """Write TB2J exchange.out from projector Green data."""
     atoms = Atoms(
@@ -598,6 +964,8 @@ def write_projector_exchange_out(
         sites=sites,
         local_operators=local_operators,
         operator_component=operator_component,
+        overlap_mode=overlap_mode,
+        overlap_rcond=overlap_rcond,
     )
     if charges is not None or spinat is not None:
         if charges is None or spinat is None:
@@ -651,15 +1019,15 @@ def write_projector_exchange_out(
         exchange_Jdict=exchange_Jdict,
         description=description,
     )
-    output.write_txt(path=path)
+    output.write_all(path=path)
     return Path(path) / "exchange.out", exchange_Jdict
 
 
 def gen_exchange_projector_netcdf(
     filename,
     output_path="TB2J_results",
-    Rmax=None,
-    Rcut=None,
+    Rcut=10.0,
+    Rpts=None,
     nz=30,
     smearing_eV=0.05,
     magnetic_elements=None,
@@ -668,14 +1036,30 @@ def gen_exchange_projector_netcdf(
 ):
     """Python interface for projector-NetCDF exchange calculation."""
     data = ProjectorGreenData.load_netcdf(filename)
+    if getattr(data, "nspinor", 1) == 2:
+        from TB2J.interfaces.gpaw_spinor_projector import (
+            gen_exchange_gpaw_spinor_netcdf,
+        )
+
+        return gen_exchange_gpaw_spinor_netcdf(
+            filename,
+            output_path=output_path,
+            Rcut=Rcut,
+            Rpts=Rpts,
+            nz=nz,
+            smearing_eV=smearing_eV,
+            magnetic_elements=magnetic_elements,
+            index_magnetic_atoms=index_magnetic_atoms,
+        )
     sites = None
     if index_magnetic_atoms is not None:
         sites = [int(site) for site in index_magnetic_atoms]
-    Rpts = _R_grid_for_cutoff(
-        data, sites or list(range(len(data.site_nproj))), Rcut, Rmax
-    )
-    local_operators = None
-    description = None
+    if Rpts is None:
+        Rpts = _R_grid_for_cutoff(
+            data, sites or list(range(len(data.site_nproj))), Rcut
+        )
+    if operator_component is None and data.has_operator_component("delta_total"):
+        operator_component = "delta_total"
     if operator_component is not None:
         component_name = operator_component
         local_operators = component_local_operators(
@@ -699,8 +1083,8 @@ def gen_exchange_projector_netcdf(
         magnetic_elements=magnetic_elements,
         index_magnetic_atoms=index_magnetic_atoms,
         Rcut=Rcut,
-        local_operators=local_operators,
-        description=description,
+        local_operators=local_operators if operator_component is not None else None,
+        description=description if operator_component is not None else None,
     )
 
 
@@ -711,8 +1095,7 @@ def gen_exchange_gpaw(
     magnetic_elements=None,
     index_magnetic_atoms=None,
     operator_component=None,
-    Rmax=None,
-    Rcut=None,
+    Rcut=10.0,
     nz=30,
     smearing_eV=0.05,
     save_netcdf=None,
@@ -736,18 +1119,17 @@ def gen_exchange_gpaw(
     data = gpaw_calc_to_projector_green_data(calc, atoms=atoms, metadata=metadata)
     if save_netcdf is not None:
         data.save_netcdf(save_netcdf)
+    if operator_component is None and data.has_operator_component("delta_total"):
+        operator_component = "delta_total"
     sites = None
     if index_magnetic_atoms is not None:
         sites = [int(site) for site in index_magnetic_atoms]
-    Rpts = _R_grid_for_cutoff(
-        data, sites or list(range(len(data.site_nproj))), Rcut, Rmax
-    )
+    Rpts = _R_grid_for_cutoff(data, sites or list(range(len(data.site_nproj))), Rcut)
     return write_projector_exchange_out(
         data,
         path=output_path,
         Rpts=Rpts,
         nz=nz,
-        smearing_eV=smearing_eV,
         magnetic_elements=magnetic_elements,
         index_magnetic_atoms=index_magnetic_atoms,
         Rcut=Rcut,

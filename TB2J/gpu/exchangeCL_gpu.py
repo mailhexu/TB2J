@@ -100,6 +100,7 @@ class ExchangeCL2GPU(ExchangeCL2):
             use_cache=self._use_cache,
             nproc=self.nproc,
             smearing_width=self.smearing,
+            eigen_emax=self.eigen_emax,
         )
         self.Gdn = TBGreenGPU(
             tbmodel=self.tbmodel_dn,
@@ -108,6 +109,7 @@ class ExchangeCL2GPU(ExchangeCL2):
             use_cache=self._use_cache,
             nproc=self.nproc,
             smearing_width=self.smearing,
+            eigen_emax=self.eigen_emax,
         )
 
         if self.write_density_matrix:

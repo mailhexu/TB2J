@@ -231,10 +231,14 @@ class Exchange(ExchangeParams):
                         orbs,
                         spinor=not (self._is_collinear),
                         include_only=self.include_orbs[syms[iatom]],
+                        group_by_zeta=self.group_by_zeta,
                     )
                 else:
                     mmat, reduced_orbs = map_orbs_matrix(
-                        orbs, spinor=not (self._is_collinear), include_only=None
+                        orbs,
+                        spinor=not (self._is_collinear),
+                        include_only=None,
+                        group_by_zeta=self.group_by_zeta,
                     )
 
                 self.mmats[iatom] = mmat
@@ -387,6 +391,10 @@ class ExchangeNCL(Exchange):
             initial_emin=self.emin,
             smearing_width=self.smearing,
             use_gpu=self.use_gpu,
+            cache_path=self.cache_path,
+            kpts=self.kpts,
+            kweights=self.kweights,
+            complete_spectrum=self.complete_spectrum,
             eigen_emax=self.eigen_emax,
         )
         if self.efermi is None:
@@ -415,7 +423,16 @@ class ExchangeNCL(Exchange):
         """
         Calculate the magnetic anisotropy energy.
         """
-        pass
+        if any(
+            getattr(getattr(self, name, None), "_spectral_source", None) is not None
+            for name in ("G", "Gup", "Gdn")
+        ):
+            from HamiltonIO.siesta.wfsx import UnsupportedOperatorMode
+
+            raise UnsupportedOperatorMode(
+                "plain WFSX does not separate SOC/non-SOC operators for MAE; "
+                "use the ordinary operator-aware workflow"
+            )
 
     def _prepare_NijR(self):
         self.N = {}

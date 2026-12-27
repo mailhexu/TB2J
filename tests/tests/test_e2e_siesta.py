@@ -117,6 +117,8 @@ def test_siesta_bccfe_collinear_gpu_matches_cpu(tmp_path):
         "5",
         "--nz",
         "50",
+        "--eigen_emax",
+        "1.0",
     ]
     cpu = run_tb2j_module("TB2J.scripts.siesta2J", common, tmp_path / "cpu")
     gpu = run_tb2j_module(

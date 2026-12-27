@@ -9,6 +9,7 @@ from scipy.spatial.transform import Rotation
 
 from TB2J.io_exchange import SpinIO
 from TB2J.kpoints import monkhorst_pack
+from TB2J.magnon.eigenstates import MagnonEigenstateData
 from TB2J.magnon.magnon_band import MagnonBand
 from TB2J.magnon.magnon_math import get_rotation_arrays
 from TB2J.magnon.magnon_parameters import (
@@ -47,6 +48,11 @@ class Magnon:
     _uz: np.ndarray
     _n: np.ndarray
     pbc: tuple = (True, True, True)
+    positions: Optional[np.ndarray] = None
+    symbols: Optional[list] = None
+    atom_positions: Optional[np.ndarray] = None
+    atom_symbols: Optional[list] = None
+    magnetic_atom_indices: Optional[list] = None
     # Optional: set when the Magnon is built from a supercell SpinIO so that
     # the primitive-cell BZ k-path can be used and folded back.
     primitive_cell: np.ndarray = None
@@ -101,10 +107,29 @@ class Magnon:
     def Q(self, value):
         self.set_propagation_vector(value)
 
+    def _exchange_state_key(self):
+        """Content key over every mutable input J(q) depends on.
+
+        Public Q/n/magmoms/Snorm/Rlist/JR arrays are mutable, so the key is
+        rebuilt from current bytes on every use; any change (including
+        in-place edits) produces a different key and invalidates the cache.
+        """
+        Q = (
+            None
+            if self._Q is None
+            else np.ascontiguousarray(self._Q, dtype=float).tobytes()
+        )
+        return (
+            Q,
+            np.ascontiguousarray(self._n, dtype=float).tobytes(),
+            np.ascontiguousarray(self.magmom, dtype=float).tobytes(),
+            np.ascontiguousarray(self.Snorm, dtype=float).tobytes(),
+            np.ascontiguousarray(self.Rlist, dtype=float).tobytes(),
+            np.ascontiguousarray(self.JR).tobytes(),
+        )
+
     def Jq(self, kpoints):
         """
-        Compute the exchange interactions in reciprocal space.
-
         The exchange interactions J(q) are computed using the Fourier transform:
         J(q) = ∑_R J(R) exp(iq·R)
 
@@ -131,35 +156,28 @@ class Magnon:
             First two indices are for magnetic atom pairs
             Last two indices are for 3x3 tensor components
         """
-        Rlist = np.array(self.Rlist)
-        Snorm_inv = 1 / self.Snorm
-        JR = np.einsum("rijxy, i, j-> rijxy", self.JR, Snorm_inv, Snorm_inv)
-        JRprime = JR.copy()
-
-        for iR, R in enumerate(Rlist):
-            if self._Q is not None:
-                # Rotate exchange tensors based on propagation vector
-                phi = 2 * np.pi * R @ self._Q  # angle ϕ = 2π R·Q
-                rv = phi * self._n  # rotation vector
-                Rmat = Rotation.from_rotvec(rv).as_matrix()
-                # J'_mn(R) = R_m(ϕ)^T J(R) R_n(ϕ) using Einstein summation.
-                # Here m is always in the R=0, thus the rotation is only applied on the
-                # n , so only on the right.
-                JRprime[iR] = np.einsum(" ijxy, yb -> ijxb", JR[iR], Rmat)
-
-        nkpt = kpoints.shape[0]
-        Jq = np.zeros((nkpt, self.nspin, self.nspin, 3, 3), dtype=complex)
-
-        for iR, R in enumerate(Rlist):
-            for iqpt, qpt in enumerate(kpoints):
-                # Fourier transform of exchange tensors
-                phase = 2 * np.pi * R @ qpt
-                Jq[iqpt] += np.exp(-1j * phase) * JRprime[iR]
-
-        # Jq_copy = Jq.copy()
-        # Jq.swapaxes(-1, -2)  # swap xyz
-        # Jq.swapaxes(-3, -4)  # swap ij
-        # Jq = (Jq.conj() + Jq_copy) / 2.0
+        state = self._exchange_state_key()
+        cache = getattr(self, "_Jq_prepared_cache", None)
+        if cache is not None and cache[0] == state:
+            Rlist, JRprime = cache[1]
+        else:
+            Rlist = np.array(self.Rlist)
+            Snorm_inv = 1 / self.Snorm
+            JR = np.einsum("rijxy, i, j-> rijxy", self.JR, Snorm_inv, Snorm_inv)
+            JRprime = JR.copy()
+            for iR, R in enumerate(Rlist):
+                if self._Q is not None:
+                    # Rotate exchange tensors for the propagation vector.
+                    phi = 2 * np.pi * R @ self._Q
+                    Rmat = Rotation.from_rotvec(phi * self._n).as_matrix()
+                    JRprime[iR] = np.einsum(" ijxy, yb -> ijxb", JR[iR], Rmat)
+            self._Jq_prepared_cache = (state, (Rlist, JRprime))
+        kpoints = np.asarray(kpoints, dtype=float)
+        # Vectorized Fourier transform: identical sum, no (R, q) Python loop.
+        phase = 2 * np.pi * Rlist @ kpoints.T  # (nR, nkpt)
+        Jq = np.einsum("rq,rijxy->qijxy", np.exp(-1j * phase), JRprime)
+        if self._Q is not None:
+            Jq = Jq.astype(complex)
         return Jq
 
     def Hq(self, kpoints):
@@ -180,10 +198,14 @@ class Magnon:
         """
         magmoms = self.magmom.copy()
         magmoms /= np.linalg.norm(magmoms, axis=-1)[:, None]
-
         U, V = get_rotation_arrays(magmoms, u=self._uz)
-
-        J0 = -self.Jq(np.zeros((1, 3)))[0]
+        state = self._exchange_state_key()
+        cache = getattr(self, "_J0_cache", None)
+        if cache is not None and cache[0] == state:
+            J0 = cache[1]
+        else:
+            J0 = -self.Jq(np.zeros((1, 3)))[0]
+            self._J0_cache = (state, J0)
         # J0 = -Hermitize(J0)[:, :, 0]
         # Jq = -Hermitize(self.Jq(kpoints, anisotropic=anisotropic))
 
@@ -217,8 +239,8 @@ class Magnon:
         H = np.block([[A1 - C, B], [B.swapaxes(-1, -2).conj(), A2 - C]])
         return H
 
-    def _magnon_energies(self, kpoints, u=None):
-        """Calculate magnon energies"""
+    def _diagonalize_magnon_hamiltonian(self, kpoints, include_wavefunctions=False):
+        """Diagonalize magnon Hamiltonian and optionally return positive modes."""
         H = self.Hq(kpoints)
         n = H.shape[-1] // 2
         I = np.eye(n)
@@ -240,9 +262,79 @@ class Magnon:
 
         g = np.block([[1 * I, 0 * I], [0 * I, -1 * I]])
         KH = K.swapaxes(-1, -2).conj()
-        # Why only n:?
-        return np.linalg.eigvalsh(KH @ g @ K)[:, n:] + min_eig
-        # return np.linalg.eigvalsh(KH @ g @ K)[:, :] + min_eig
+        eig_matrix = KH @ g @ K
+        if include_wavefunctions:
+            eigvals, eigvecs = np.linalg.eigh(eig_matrix)
+            return eigvals[:, n:] + min_eig, eigvecs[:, :, n:].swapaxes(1, 2)
+        return np.linalg.eigvalsh(eig_matrix)[:, n:] + min_eig, None
+
+    def _magnon_energies(self, kpoints, u=None):
+        """Calculate magnon energies"""
+        energies, _ = self._diagonalize_magnon_hamiltonian(kpoints)
+        return energies
+
+    def get_magnon_eigenstates(
+        self,
+        kpoints,
+        calculation_type="generic",
+        include_wavefunctions=False,
+        weights=None,
+        metadata=None,
+        plot=None,
+    ):
+        """Return magnon energies and optional wavefunctions at k-points.
+
+        Parameters
+        ----------
+        kpoints : array_like
+            K-points with shape ``(nkpt, 3)`` in fractional reciprocal coordinates.
+        calculation_type : str, optional
+            Label for the calculation context, such as ``"band"`` or ``"dos"``.
+        include_wavefunctions : bool, optional
+            Whether to include positive-mode eigenvectors. Disabled by default.
+        weights : array_like, optional
+            K-point weights for mesh calculations.
+        metadata : dict, optional
+            Additional metadata to merge into the result.
+        plot : dict, optional
+            Plot-specific payload, such as band labels or DOS grids.
+        """
+        kpoints = np.asarray(kpoints, dtype=float)
+        energies, wavefunctions = self._diagonalize_magnon_hamiltonian(
+            kpoints,
+            include_wavefunctions=include_wavefunctions,
+        )
+        result_metadata = {
+            "nspin": self.nspin,
+            "units": {"energies": "eV"},
+            "kpoint_convention": "fractional_reciprocal",
+            "wavefunction_convention": "cholesky_metric_positive_modes",
+            "spin_rotation_normalization": "boson_1",
+            "spin_rotation_added_phase": 0.0,
+            "cell": np.asarray(self.cell, dtype=float),
+            "magmoms": self.magmom,
+        }
+        if self.positions is not None:
+            result_metadata["positions"] = self.positions
+        if self.symbols is not None:
+            result_metadata["symbols"] = self.symbols
+        if self.atom_positions is not None:
+            result_metadata["atom_positions"] = self.atom_positions
+        if self.atom_symbols is not None:
+            result_metadata["atom_symbols"] = self.atom_symbols
+        if self.magnetic_atom_indices is not None:
+            result_metadata["magnetic_atom_indices"] = self.magnetic_atom_indices
+        if metadata is not None:
+            result_metadata.update(metadata)
+        return MagnonEigenstateData(
+            calculation_type=calculation_type,
+            kpoints=kpoints,
+            energies=energies,
+            wavefunctions=wavefunctions,
+            weights=weights,
+            metadata=result_metadata,
+            plot=plot,
+        )
 
     def get_magnon_bands(
         self,
@@ -511,6 +603,11 @@ class Magnon:
 
         cell = exc.atoms.get_cell()
         pbc = exc.atoms.get_pbc()
+        atom_indices = getattr(exc, "ind_atoms", range(exc.nspin))
+        ind_atoms = [atom_indices[i] for i in range(exc.nspin)]
+        positions = exc.atoms.get_positions()[ind_atoms]
+        atom_symbols = exc.atoms.get_chemical_symbols()
+        symbols = [atom_symbols[i] for i in ind_atoms]
 
         # Extract SIA from kwargs, default True if not present
         include_SIA = kwargs.pop("SIA", True)
@@ -530,6 +627,11 @@ class Magnon:
             _uz=np.array([[0.0, 0.0, 1.0]]),  # Default quantization axis
             _n=np.array([1.0, 0.0, 0.0]),  # Default rotation axis
             pbc=pbc,
+            positions=positions,
+            symbols=symbols,
+            atom_positions=exc.atoms.get_positions(),
+            atom_symbols=atom_symbols,
+            magnetic_atom_indices=ind_atoms,
             primitive_cell=getattr(exc, "primitive_cell", None),
             supercell_matrix=getattr(exc, "supercell_matrix", None),
         )
@@ -795,8 +897,8 @@ def plot_magnon_bands_from_TB2J(
     bands_meV = bands * 1000
 
     # Save band structure data and create plot
-    data_file = params.filename.rsplit(".", 1)[0] + ".json"
-    print(f"\nSaving band structure data to {data_file}")
+    export_prefix = params.export_prefix or params.filename.rsplit(".", 1)[0]
+    data_file = export_prefix + ".json"
 
     # Get k-points and special points (mirrors logic in get_magnon_bands)
     _use_prim = (
@@ -848,14 +950,40 @@ def plot_magnon_bands_from_TB2J(
         spk["Gamma"] = spk.pop("G", np.zeros(3))
         spk = {_normalize_kpoint_label(name): value for name, value in spk.items()}
 
-    magnon_bands = save_bands_data(
-        kpoints=kpoints,
+    magnon_bands = MagnonBand(
         energies=bands_meV,
+        kpoints=kpoints,
         kpath_labels=kpath_labels,
         special_points=spk,
         xcoords=xlist,
-        filename=data_file,
     )
+    if "json" in params.export_formats:
+        print(f"\nSaving band structure data to {data_file}")
+        save_bands_data(
+            kpoints=kpoints,
+            energies=bands_meV,
+            kpath_labels=kpath_labels,
+            special_points=spk,
+            xcoords=xlist,
+            filename=data_file,
+        )
+    if "netcdf" in params.export_formats or params.save_wavefunctions:
+        eigenstates = magnon.get_magnon_eigenstates(
+            kpoints,
+            calculation_type="band",
+            include_wavefunctions=params.save_wavefunctions,
+            plot={
+                "kind": "band",
+                "energies_mev": bands_meV,
+                "kpath_labels": kpath_labels,
+                "special_points": spk,
+                "xcoords": xlist,
+            },
+        )
+        if "json" in params.export_formats and params.save_wavefunctions:
+            eigenstates.save_json(export_prefix + ".json")
+        if "netcdf" in params.export_formats:
+            eigenstates.save_netcdf(export_prefix + ".nc")
 
     # Plot band structure
     print(f"Plotting bands to {params.filename}")

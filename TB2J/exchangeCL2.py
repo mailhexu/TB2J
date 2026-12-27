@@ -30,6 +30,10 @@ class ExchangeCL2(ExchangeCL):
             use_cache=self._use_cache,
             nproc=self.nproc,
             smearing_width=self.smearing,
+            cache_path=self.cache_path,
+            kpts=self.kpts,
+            kweights=self.kweights,
+            complete_spectrum=self.complete_spectrum,
             eigen_emax=self.eigen_emax,
         )
         self.Gdn = TBGreen(
@@ -39,6 +43,10 @@ class ExchangeCL2(ExchangeCL):
             use_cache=self._use_cache,
             nproc=self.nproc,
             smearing_width=self.smearing,
+            cache_path=self.cache_path,
+            kpts=self.kpts,
+            kweights=self.kweights,
+            complete_spectrum=self.complete_spectrum,
             eigen_emax=self.eigen_emax,
         )
         if self.write_density_matrix:

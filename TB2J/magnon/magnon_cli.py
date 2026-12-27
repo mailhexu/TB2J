@@ -1,6 +1,7 @@
 """Unified CLI for magnon band and DOS calculations."""
 
 import argparse
+import sys
 import warnings
 
 from TB2J.magnon.magnon3 import plot_magnon_bands_from_TB2J
@@ -27,6 +28,67 @@ def create_parser() -> argparse.ArgumentParser:
         "--dos",
         action="store_true",
         help="Plot magnon density of states",
+    )
+    parser.add_argument(
+        "--view-modes",
+        action="store_true",
+        help=(
+            "Compute the magnon band structure with wavefunctions and launch "
+            "the interactive viewer: click a point on the band structure to "
+            "view the corresponding magnon mode (spin-wave animation)"
+        ),
+    )
+    parser.add_argument(
+        "--viewer-port",
+        type=int,
+        default=8501,
+        help="Port for the interactive mode viewer (default: 8501)",
+    )
+    parser.add_argument(
+        "--animate",
+        type=str,
+        help="Load an exported magnon eigenstate file and build/render an animation scene",
+    )
+    parser.add_argument(
+        "--export-format",
+        nargs="+",
+        choices=["json", "netcdf"],
+        default=["json"],
+        help="Data export format(s) for band/DOS calculations",
+    )
+    parser.add_argument(
+        "--export-prefix",
+        type=str,
+        default=None,
+        help="Prefix for exported magnon data files",
+    )
+    parser.add_argument(
+        "--save-wavefunctions",
+        action="store_true",
+        help="Include wavefunctions in exported magnon data",
+    )
+    parser.add_argument(
+        "--scene-output",
+        type=str,
+        default=None,
+        help="Output JSON file for Three.js scene data",
+    )
+    parser.add_argument(
+        "--k-index", type=int, default=0, help="Animation k-point index"
+    )
+    parser.add_argument(
+        "--band-index", type=int, default=0, help="Animation band index"
+    )
+    parser.add_argument(
+        "--amplitude", type=float, default=1.0, help="Animation amplitude"
+    )
+    parser.add_argument(
+        "--frames", type=int, default=40, help="Number of animation frames"
+    )
+    parser.add_argument(
+        "--streamlit",
+        action="store_true",
+        help="Render animation scene with Streamlit instead of only writing scene JSON",
     )
 
     group = parser.add_mutually_exclusive_group()
@@ -150,7 +212,31 @@ def main():
         print(f"Saved default configuration to {args.save_config}")
         return
 
-    if not args.bands and not args.dos:
+    if args.animate:
+        from TB2J.magnon.streamlit_viewer import build_scene_from_file, render_scene
+
+        scene = build_scene_from_file(
+            args.animate,
+            kpoint_index=args.k_index,
+            band_index=args.band_index,
+            amplitude=args.amplitude,
+            nframes=args.frames,
+        )
+        if args.scene_output:
+            import json
+
+            with open(args.scene_output, "w") as f:
+                json.dump(scene, f, indent=2)
+            print(f"Scene data saved to {args.scene_output}")
+        if args.streamlit:
+            render_scene(scene)
+        return
+
+    if args.view_modes:
+        args.bands = True
+        args.save_wavefunctions = True
+        args.export_format = ["json"]
+    elif not args.bands and not args.dos:
         parser.error("Please specify at least one of --bands or --dos")
 
     window = None
@@ -158,6 +244,9 @@ def main():
         params = MagnonParameters.from_toml(args.config)
         if params.window is not None:
             window = params.window
+        if args.view_modes:
+            params.export_formats = ["json"]
+            params.save_wavefunctions = True
     else:
         if args.window is not None:
             window = tuple(args.window)
@@ -200,10 +289,39 @@ def main():
             kpath=args.kpath,
             npoints=args.npoints,
             qpoints=qpoints,
+            export_formats=params.export_formats,
+            export_prefix=params.export_prefix,
+            save_wavefunctions=params.save_wavefunctions,
             use_primitive_kpath=getattr(args, "use_primitive_kpath", False),
         )
         plot_magnon_bands_from_TB2J(band_params)
 
+    if args.view_modes:
+        import os
+        import subprocess
+
+        export_prefix = args.export_prefix or args.band_output.rsplit(".", 1)[0]
+        data_file = os.path.abspath(export_prefix + ".json")
+        if not os.path.isfile(data_file):
+            parser.error(f"expected eigenstate export {data_file} was not written")
+        print(f"Launching interactive mode viewer for {data_file}")
+        import TB2J.magnon.streamlit_viewer as streamlit_viewer
+
+        env = os.environ.copy()
+        env["TB2J_MAGNON_VIEWER_FILE"] = data_file
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "streamlit",
+                "run",
+                streamlit_viewer.__file__,
+                "--server.port",
+                str(args.viewer_port),
+            ],
+            check=True,
+            env=env,
+        )
     if args.dos:
         dos_params = MagnonParameters(
             path=params.path,
@@ -223,6 +341,9 @@ def main():
             width=args.width,
             window=window,
             npts=args.npts,
+            export_formats=params.export_formats,
+            export_prefix=params.export_prefix,
+            save_wavefunctions=params.save_wavefunctions,
         )
         plot_magnon_dos_from_TB2J(dos_params)
 

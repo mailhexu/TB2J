@@ -45,6 +45,10 @@ class MagnonParameters:
     window: Optional[Tuple[float, float]] = None
     npts: int = 401
 
+    export_formats: List[str] = field(default_factory=lambda: ["json"])
+    export_prefix: Optional[str] = None
+    save_wavefunctions: bool = False
+
     @classmethod
     def from_toml(cls, filename: str) -> "MagnonParameters":
         """Load parameters from a TOML file."""
@@ -355,6 +359,9 @@ def parse_common_args(args) -> MagnonParameters:
         spin_conf_file=getattr(args, "spin_conf_file", None),
         spin_conf=spin_conf,
         show=getattr(args, "show", False),
+        export_formats=getattr(args, "export_format", ["json"]),
+        export_prefix=getattr(args, "export_prefix", None),
+        save_wavefunctions=getattr(args, "save_wavefunctions", False),
     )
 
 
