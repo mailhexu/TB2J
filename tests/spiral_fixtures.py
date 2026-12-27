@@ -39,6 +39,7 @@ import dataclasses
 import json
 
 import numpy as np
+import pytest
 
 from TB2J.spiral_green import SpiralGreen, SpiralState
 
@@ -156,6 +157,7 @@ def make_ring_state(
     ``sum_k w_k C_k f_k C_k^dag`` - both from direct diagonalization of
     the folded pencils (including B_local and V_U).
     """
+    pytest.importorskip("tbupy")
     norb = len(eps_list)
     taus = np.zeros((norb, 3)) if taus is None else np.asarray(taus, dtype=float)
     phis = np.zeros(norb) if phis is None else np.asarray(phis, dtype=float)

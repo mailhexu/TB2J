@@ -113,6 +113,7 @@ def _base_provider(q_frac):
 
 def _persist_bundle(path):
     """Real v2 pipeline: planar SCF -> v2 factory -> sidecar on disk."""
+    pytest.importorskip("tbupy")
     from tbupy.planar_spiral_scf import run_planar_spiral_scf
     from tbupy.spiral_state import planar_state_from_scf, save_spiral_state
 

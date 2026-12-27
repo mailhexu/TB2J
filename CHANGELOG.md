@@ -5,6 +5,8 @@
 ## 0.9.23
 - Require HamiltonIO 0.3.9 or later for metadata-aware WFSX streams and
   sparse SIESTA H(k)/S(k).
+- TBUpy is optional. Only tests that exercise its producer or assembler
+  skip when it is absent; the remaining tests run without private access.
 - Added `siesta2J.py --input-mode wfsx` for exchange from complete SIESTA
   WFSX states and explicit metadata, without reading H/S matrices or
   diagonalizing an electronic Hamiltonian. See the [SIESTA guide](docs/src/siesta.rst).

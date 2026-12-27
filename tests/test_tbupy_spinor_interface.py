@@ -5,9 +5,6 @@ from __future__ import annotations
 import numpy as np
 import pytest
 from scipy.linalg import eigh
-from tbupy.io import load_scf_result
-from tbupy.model import TBUpyModel
-from tbupy.util import build_simple_tb
 
 from TB2J.interfaces.tbupy_interface import prepare_tbupy_inputs
 from TB2J.pauli import pauli_block_all
@@ -17,6 +14,11 @@ KWEIGHTS = np.ones(1)
 
 
 def _saved_spinor_result(tmp_path):
+    pytest.importorskip("tbupy")
+    from tbupy.io import load_scf_result
+    from tbupy.model import TBUpyModel
+    from tbupy.util import build_simple_tb
+
     ham = build_simple_tb(
         cell=np.eye(3) * 5.0,
         positions=np.array([[0.0, 0.0, 0.0], [2.5, 0.0, 0.0]]),

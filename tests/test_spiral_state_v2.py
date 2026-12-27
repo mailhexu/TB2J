@@ -2,7 +2,6 @@ import json
 
 import numpy as np
 import pytest
-from tbupy.spiral_state import save_spiral_state
 
 from TB2J.spiral_green import (
     SpiralGreen,
@@ -65,6 +64,9 @@ def _state():
 
 
 def test_tbupy_netcdf_roundtrip_into_tb2j_mirror(tmp_path):
+    pytest.importorskip("tbupy")
+    from tbupy.spiral_state import save_spiral_state
+
     source = _state()
     path = tmp_path / "v2.nc"
     save_spiral_state(path, source)

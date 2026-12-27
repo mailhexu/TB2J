@@ -71,11 +71,13 @@ def _mirror(state):
 
 @pytest.fixture(scope="module")
 def spiral_bundle_path():
+    pytest.importorskip("tbupy")
     return fx.cached_bundle(Q, NCELL)
 
 
 @pytest.fixture(scope="module")
 def q0_bundle():
+    pytest.importorskip("tbupy")
     return fx.cached_bundle(0.0, NCELL)
 
 

@@ -33,13 +33,11 @@ centers when available.
 Requirements
 ------------
 
-Install TB2J, HamiltonIO, and TBUpy in the same Python environment.  In this
-development workspace the environment is activated with::
-
-   source /home/hexu/projects/myenvs/mydev/bin/activate
-
-For user installations, make sure that ``import tbupy``, ``import HamiltonIO``
-and ``import TB2J`` all work in the environment used for the calculation.
+Install TB2J normally from PyPI. TBUpy is not installed with TB2J and is not
+needed for other backends such as SIESTA. To run the workflows on this page,
+install TBUpy separately from an authorized checkout in the same Python
+environment. Verify that ``import tbupy`` and ``import TB2J`` both work in
+that environment.
 
 Step 1: Run TBUpy SCF and Save a Result File
 --------------------------------------------
